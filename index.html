@@ -1,13 +1,28 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#172b46">
 
     <title>Pré-GD Industrial — Spiltag</title>
 
+    <!-- IDENTIDADE VISUAL -->
+
     <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/png" href="assets/favicon.png">
+
+    <!-- CONFIGURAÇÃO PWA -->
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="assets/icon-152.png">
+
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Pré-GD">
+
 </head>
 
 <body>
@@ -44,6 +59,7 @@
         <form id="formLogin">
 
             <div class="form-group">
+
                 <label for="matricula">Matrícula</label>
 
                 <input
@@ -53,6 +69,7 @@
                     inputmode="numeric"
                     required
                 >
+
             </div>
 
             <div class="form-group">
@@ -75,14 +92,19 @@
                         aria-label="Mostrar senha"
                         aria-pressed="false"
                     >
-                        <svg width="20" height="20"
+
+                        <svg
+                            width="20"
+                            height="20"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
-                            stroke-width="1.7">
+                            stroke-width="1.7"
+                        >
                             <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
                             <circle cx="12" cy="12" r="3"/>
                         </svg>
+
                     </button>
 
                 </div>
@@ -184,6 +206,8 @@
 
 </main>
 
+<!-- ARQUIVOS DO SISTEMA -->
+
 <script src="config.js"></script>
 <script src="api.js"></script>
 <script src="auth.js"></script>
@@ -200,6 +224,8 @@ const btnEntrar = document.getElementById("btnEntrar");
 const btnTrocar = document.getElementById("btnTrocarSenha");
 const btnCancelar = document.getElementById("btnCancelar");
 
+/* MENSAGENS */
+
 function mostrarMensagem(texto, tipo = "error") {
 
     mensagem.textContent = texto;
@@ -215,12 +241,16 @@ function limparMensagem() {
 
 }
 
+/* ESTADO DE CARREGAMENTO */
+
 function carregando(botao, ativo, texto) {
 
     botao.disabled = ativo;
     botao.textContent = texto;
 
 }
+
+/* EXIBIR FORMULÁRIO DE TROCA DE SENHA */
 
 function mostrarTrocaSenha() {
 
@@ -231,6 +261,8 @@ function mostrarTrocaSenha() {
     document.getElementById("senhaAtual").focus();
 
 }
+
+/* EXIBIR FORMULÁRIO DE LOGIN */
 
 function mostrarLogin() {
 
@@ -285,7 +317,11 @@ formLogin.addEventListener("submit", async evento => {
     const senha = document
         .getElementById("senha").value;
 
-    carregando(btnEntrar, true, "Validando acesso...");
+    carregando(
+        btnEntrar,
+        true,
+        "Validando acesso..."
+    );
 
     try {
 
@@ -311,7 +347,11 @@ formLogin.addEventListener("submit", async evento => {
 
         document.getElementById("senha").value = "";
 
-        carregando(btnEntrar, false, "Entrar");
+        carregando(
+            btnEntrar,
+            false,
+            "Entrar"
+        );
 
     }
 
@@ -334,11 +374,19 @@ formTroca.addEventListener("submit", async evento => {
     const confirmar = document
         .getElementById("confirmarSenha").value;
 
-    carregando(btnTrocar, true, "Alterando senha...");
+    carregando(
+        btnTrocar,
+        true,
+        "Alterando senha..."
+    );
 
     try {
 
-        await AUTH.trocarSenha(atual, nova, confirmar);
+        await AUTH.trocarSenha(
+            atual,
+            nova,
+            confirmar
+        );
 
         mostrarLogin();
 
@@ -350,12 +398,17 @@ formTroca.addEventListener("submit", async evento => {
     } catch (erro) {
 
         mostrarMensagem(
-            erro.message || "Não foi possível alterar a senha."
+            erro.message ||
+            "Não foi possível alterar a senha."
         );
 
     } finally {
 
-        carregando(btnTrocar, false, "Alterar senha");
+        carregando(
+            btnTrocar,
+            false,
+            "Alterar senha"
+        );
 
     }
 
@@ -379,6 +432,7 @@ btnCancelar.addEventListener("click", async () => {
 
         limparMensagem();
         mostrarLogin();
+
         btnCancelar.disabled = false;
 
     }
@@ -390,17 +444,25 @@ btnCancelar.addEventListener("click", async () => {
 async function iniciar() {
 
     if (!AUTH.obterSessao()) {
+
         return;
+
     }
 
-    carregando(btnEntrar, true, "Validando sessão...");
+    carregando(
+        btnEntrar,
+        true,
+        "Validando sessão..."
+    );
 
     try {
 
         const sessao = await AUTH.validarSessao();
 
         if (!sessao) {
+
             return;
+
         }
 
         if (AUTH.exigeTrocaSenha()) {
@@ -418,20 +480,53 @@ async function iniciar() {
         AUTH.limparSessao();
 
         mostrarMensagem(
-            erro.message || "Não foi possível validar a sessão."
+            erro.message ||
+            "Não foi possível validar a sessão."
         );
 
     } finally {
 
-        carregando(btnEntrar, false, "Entrar");
+        carregando(
+            btnEntrar,
+            false,
+            "Entrar"
+        );
 
     }
 
 }
 
+/* INICIALIZAÇÃO */
+
 iniciar();
 
 </script>
 
+<!-- REGISTRO DO SERVICE WORKER -->
+
+<script>
+
+    if ("serviceWorker" in navigator) {
+
+        window.addEventListener("load", () => {
+
+            navigator.serviceWorker
+                .register("./sw.js")
+                .catch(erro => {
+
+                    console.error(
+                        "Falha ao registrar Service Worker:",
+                        erro
+                    );
+
+                });
+
+        });
+
+    }
+
+</script>
+
 </body>
+
 </html>
