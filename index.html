@@ -9,25 +9,30 @@
 
     <title>Pré-GD Industrial — Spiltag</title>
 
-    <!-- IDENTIDADE VISUAL -->
-
     <link rel="stylesheet" href="style.css">
-    <link rel="icon" type="image/png" href="assets/favicon.png">
-
-    <!-- CONFIGURAÇÃO PWA -->
-
     <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="assets/favicon.png">
     <link rel="apple-touch-icon" href="assets/icon-152.png">
 
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Pré-GD">
 
+    <style>
+        [hidden] {
+            display: none !important;
+        }
+    </style>
+
 </head>
 
 <body>
 
-<main class="login-page">
+<!-- ================================================== -->
+<!-- TELA DE LOGIN                                      -->
+<!-- ================================================== -->
+
+<main id="telaLogin" class="login-page">
 
     <section class="login-card">
 
@@ -121,7 +126,7 @@
 
         </form>
 
-        <!-- TROCA OBRIGATÓRIA DE SENHA -->
+        <!-- ALTERAÇÃO OBRIGATÓRIA DE SENHA -->
 
         <form id="formTrocaSenha" hidden>
 
@@ -136,9 +141,7 @@
 
             <div class="form-group">
 
-                <label for="senhaAtual">
-                    Senha atual
-                </label>
+                <label for="senhaAtual">Senha atual</label>
 
                 <input
                     type="password"
@@ -151,9 +154,7 @@
 
             <div class="form-group">
 
-                <label for="novaSenha">
-                    Nova senha
-                </label>
+                <label for="novaSenha">Nova senha</label>
 
                 <input
                     type="password"
@@ -206,7 +207,181 @@
 
 </main>
 
-<!-- ARQUIVOS DO SISTEMA -->
+<!-- ================================================== -->
+<!-- TELA DE CARREGAMENTO                               -->
+<!-- ================================================== -->
+
+<main id="telaCarregamento" class="login-page" hidden>
+
+    <section class="login-card">
+
+        <img
+            src="assets/logo.png"
+            alt="Spiltag"
+            class="login-logo"
+        >
+
+        <h1 class="login-title">
+            Pré-GD Industrial
+        </h1>
+
+        <p id="textoCarregamento" class="login-subtitle">
+            Validando acesso...
+        </p>
+
+        <div class="spinner"></div>
+
+    </section>
+
+</main>
+
+<!-- ================================================== -->
+<!-- ÁREA INTERNA DO SISTEMA                            -->
+<!-- ================================================== -->
+
+<div id="telaSistema" hidden>
+
+    <div class="app-layout">
+
+        <!-- MENU LATERAL -->
+
+        <aside class="sidebar">
+
+            <div
+                style="
+                    background:#ffffff;
+                    padding:20px;
+                    text-align:center;
+                "
+            >
+
+                <img
+                    src="assets/logo.png"
+                    alt="Spiltag"
+                    class="sidebar-logo"
+                    style="max-width:150px"
+                >
+
+            </div>
+
+            <nav
+                id="menuPrincipal"
+                class="sidebar-nav"
+                aria-label="Menu principal"
+            >
+
+                <button
+                    type="button"
+                    id="menuInicio"
+                    class="nav-item active"
+                >
+                    Início
+                </button>
+
+            </nav>
+
+        </aside>
+
+        <!-- ÁREA PRINCIPAL -->
+
+        <main class="main-content">
+
+            <header class="topbar">
+
+                <div>
+
+                    <strong>Pré-GD Industrial</strong>
+
+                    <div
+                        id="identificacaoUsuario"
+                        style="font-size:13px"
+                    ></div>
+
+                </div>
+
+                <button
+                    type="button"
+                    id="btnSair"
+                    class="btn btn-secondary"
+                >
+                    Sair
+                </button>
+
+            </header>
+
+            <!-- CONTEÚDO DINÂMICO -->
+
+            <section
+                id="conteudoPrincipal"
+                class="page-content"
+            >
+
+                <div
+                    id="mensagemSistema"
+                    class="message"
+                    role="status"
+                    aria-live="polite"
+                    hidden
+                ></div>
+
+                <div id="paginaInicio">
+
+                    <div class="card">
+
+                        <h1 class="card-title">
+                            Painel inicial
+                        </h1>
+
+                        <p id="boasVindas"></p>
+
+                        <p>
+                            Sistema de Gestão de Desempenho
+                            Industrial — Spiltag.
+                        </p>
+
+                    </div>
+
+                    <div class="card">
+
+                        <h2 class="card-title">
+                            Informações de acesso
+                        </h2>
+
+                        <p>
+                            <strong>Matrícula:</strong>
+                            <span id="usuarioMatricula"></span>
+                        </p>
+
+                        <p>
+                            <strong>Nome:</strong>
+                            <span id="usuarioNome"></span>
+                        </p>
+
+                        <p>
+                            <strong>Perfil:</strong>
+                            <span id="usuarioPerfil"></span>
+                        </p>
+
+                        <p>
+                            <strong>Versão:</strong>
+                            <span id="versaoSistema"></span>
+                        </p>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
+
+</div>
+
+<!-- ================================================== -->
+<!-- ARQUIVOS JAVASCRIPT                                -->
+<!-- ================================================== -->
 
 <script src="config.js"></script>
 <script src="api.js"></script>
@@ -216,15 +391,59 @@
 
 "use strict";
 
+/* ================================================== */
+/* ELEMENTOS                                          */
+/* ================================================== */
+
+const telaLogin = document.getElementById("telaLogin");
+
+const telaCarregamento = document.getElementById(
+    "telaCarregamento"
+);
+
+const telaSistema = document.getElementById("telaSistema");
+
 const formLogin = document.getElementById("formLogin");
+
 const formTroca = document.getElementById("formTrocaSenha");
+
 const mensagem = document.getElementById("mensagem");
 
 const btnEntrar = document.getElementById("btnEntrar");
+
 const btnTrocar = document.getElementById("btnTrocarSenha");
+
 const btnCancelar = document.getElementById("btnCancelar");
 
-/* MENSAGENS */
+const btnSair = document.getElementById("btnSair");
+
+/* ================================================== */
+/* CONTROLE DE TELAS                                  */
+/* ================================================== */
+
+function exibirTela(tela) {
+
+    telaLogin.hidden = true;
+    telaCarregamento.hidden = true;
+    telaSistema.hidden = true;
+
+    tela.hidden = false;
+
+}
+
+function exibirCarregamento(texto) {
+
+    document.getElementById(
+        "textoCarregamento"
+    ).textContent = texto;
+
+    exibirTela(telaCarregamento);
+
+}
+
+/* ================================================== */
+/* MENSAGENS                                          */
+/* ================================================== */
 
 function mostrarMensagem(texto, tipo = "error") {
 
@@ -241,7 +460,9 @@ function limparMensagem() {
 
 }
 
-/* ESTADO DE CARREGAMENTO */
+/* ================================================== */
+/* CONTROLE DOS BOTÕES                                */
+/* ================================================== */
 
 function carregando(botao, ativo, texto) {
 
@@ -250,31 +471,89 @@ function carregando(botao, ativo, texto) {
 
 }
 
-/* EXIBIR FORMULÁRIO DE TROCA DE SENHA */
+/* ================================================== */
+/* LIMPAR INFORMAÇÕES DO USUÁRIO                       */
+/* ================================================== */
 
-function mostrarTrocaSenha() {
+function limparUsuario() {
 
-    formLogin.reset();
-    formLogin.hidden = true;
-    formTroca.hidden = false;
+    const campos = [
+        "usuarioMatricula",
+        "usuarioNome",
+        "usuarioPerfil",
+        "versaoSistema",
+        "identificacaoUsuario",
+        "boasVindas"
+    ];
 
-    document.getElementById("senhaAtual").focus();
+    campos.forEach(id => {
+
+        document.getElementById(id).textContent = "";
+
+    });
+
+    const mensagemSistema = document.getElementById(
+        "mensagemSistema"
+    );
+
+    mensagemSistema.textContent = "";
+    mensagemSistema.hidden = true;
 
 }
 
-/* EXIBIR FORMULÁRIO DE LOGIN */
+/* ================================================== */
+/* EXIBIR LOGIN                                       */
+/* ================================================== */
 
 function mostrarLogin() {
 
+    limparUsuario();
+
+    formLogin.reset();
     formTroca.reset();
+
     formTroca.hidden = true;
     formLogin.hidden = false;
+
+    document.getElementById("senha").type = "password";
+
+    document.querySelectorAll(".password-toggle")
+        .forEach(botao => {
+
+            botao.setAttribute("aria-label", "Mostrar senha");
+            botao.setAttribute("aria-pressed", "false");
+
+        });
+
+    exibirTela(telaLogin);
 
     document.getElementById("matricula").focus();
 
 }
 
-/* MOSTRAR OU OCULTAR SENHA */
+/* ================================================== */
+/* EXIBIR ALTERAÇÃO DE SENHA                           */
+/* ================================================== */
+
+function mostrarTrocaSenha() {
+
+    limparUsuario();
+
+    formLogin.reset();
+    formTroca.reset();
+
+    formLogin.hidden = true;
+    formTroca.hidden = false;
+
+    exibirTela(telaLogin);
+
+    document.getElementById("senhaAtual").focus();
+
+}
+
+/* ================================================== */
+/* MOSTRAR OU OCULTAR SENHA                            */
+/* ================================================== */
 
 document.querySelectorAll(".password-toggle")
     .forEach(botao => {
@@ -303,7 +582,94 @@ document.querySelectorAll(".password-toggle")
 
     });
 
-/* LOGIN */
+/* ================================================== */
+/* CARREGAR USUÁRIO                                   */
+/* ================================================== */
+
+function carregarUsuario(sessao) {
+
+    if (!sessao || !sessao.usuario) {
+
+        throw new Error(
+            "Não foi possível identificar o usuário."
+        );
+
+    }
+
+    const usuario = sessao.usuario;
+
+    document.getElementById(
+        "usuarioMatricula"
+    ).textContent = usuario.matricula || "—";
+
+    document.getElementById(
+        "usuarioNome"
+    ).textContent = usuario.nome || "—";
+
+    document.getElementById(
+        "usuarioPerfil"
+    ).textContent = usuario.perfil || "—";
+
+    document.getElementById(
+        "versaoSistema"
+    ).textContent = CONFIG.APP_VERSION;
+
+    document.getElementById(
+        "identificacaoUsuario"
+    ).textContent = [
+        usuario.nome,
+        usuario.perfil
+    ].filter(Boolean).join(" | ");
+
+    document.getElementById(
+        "boasVindas"
+    ).textContent = usuario.nome
+        ? "Bem-vindo(a), " + usuario.nome + "."
+        : "Bem-vindo(a) ao sistema.";
+
+}
+
+/* ================================================== */
+/* ABRIR ÁREA INTERNA                                 */
+/* ================================================== */
+
+async function abrirSistema() {
+
+    exibirCarregamento("Validando acesso...");
+
+    const sessao = await AUTH.validarSessao();
+
+    if (!sessao) {
+
+        AUTH.limparSessao();
+
+        throw new Error(
+            "Sessão inválida ou expirada."
+        );
+
+    }
+
+    if (AUTH.exigeTrocaSenha()) {
+
+        mostrarTrocaSenha();
+        return;
+
+    }
+
+    carregarUsuario(sessao);
+
+    formLogin.reset();
+    formTroca.reset();
+
+    limparMensagem();
+
+    exibirTela(telaSistema);
+
+}
+
+/* ================================================== */
+/* LOGIN                                              */
+/* ================================================== */
 
 formLogin.addEventListener("submit", async evento => {
 
@@ -333,11 +699,15 @@ formLogin.addEventListener("submit", async evento => {
 
         } else {
 
-            window.location.replace("app.html");
+            await abrirSistema();
 
         }
 
     } catch (erro) {
+
+        AUTH.limparSessao();
+
+        mostrarLogin();
 
         mostrarMensagem(
             erro.message || "Não foi possível entrar."
@@ -357,7 +727,9 @@ formLogin.addEventListener("submit", async evento => {
 
 });
 
-/* TROCA DE SENHA */
+/* ================================================== */
+/* ALTERAÇÃO DE SENHA                                 */
+/* ================================================== */
 
 formTroca.addEventListener("submit", async evento => {
 
@@ -374,11 +746,23 @@ formTroca.addEventListener("submit", async evento => {
     const confirmar = document
         .getElementById("confirmarSenha").value;
 
+    if (nova !== confirmar) {
+
+        mostrarMensagem(
+            "As novas senhas não coincidem."
+        );
+
+        return;
+
+    }
+
     carregando(
         btnTrocar,
         true,
         "Alterando senha..."
     );
+
+    btnCancelar.disabled = true;
 
     try {
 
@@ -387,6 +771,8 @@ formTroca.addEventListener("submit", async evento => {
             nova,
             confirmar
         );
+
+        AUTH.limparSessao();
 
         mostrarLogin();
 
@@ -410,120 +796,162 @@ formTroca.addEventListener("submit", async evento => {
             "Alterar senha"
         );
 
-    }
-
-});
-
-/* CANCELAR TROCA DE SENHA */
-
-btnCancelar.addEventListener("click", async () => {
-
-    btnCancelar.disabled = true;
-
-    try {
-
-        await AUTH.sair();
-
-    } catch {
-
-        AUTH.limparSessao();
-
-    } finally {
-
-        limparMensagem();
-        mostrarLogin();
-
         btnCancelar.disabled = false;
 
     }
 
 });
 
-/* VERIFICAR SESSÃO EXISTENTE */
+/* ================================================== */
+/* CANCELAR ALTERAÇÃO DE SENHA                         */
+/* ================================================== */
 
-async function iniciar() {
+btnCancelar.addEventListener("click", async () => {
 
-    if (!AUTH.obterSessao()) {
-
-        return;
-
-    }
-
-    carregando(
-        btnEntrar,
-        true,
-        "Validando sessão..."
-    );
+    btnCancelar.disabled = true;
+    btnTrocar.disabled = true;
 
     try {
 
-        const sessao = await AUTH.validarSessao();
+        await AUTH.sair();
 
-        if (!sessao) {
+    } catch (erro) {
 
+        console.error(
+            "Falha ao encerrar sessão:",
+            erro
+        );
+
+    } finally {
+
+        AUTH.limparSessao();
+
+        limparMensagem();
+        mostrarLogin();
+
+        btnCancelar.disabled = false;
+        btnTrocar.disabled = false;
+
+    }
+
+});
+
+/* ================================================== */
+/* ENCERRAR SESSÃO                                    */
+/* ================================================== */
+
+btnSair.addEventListener("click", async () => {
+
+    btnSair.disabled = true;
+
+    exibirCarregamento("Encerrando sessão...");
+
+    let falhaServidor = false;
+
+    try {
+
+        await AUTH.sair();
+
+    } catch (erro) {
+
+        falhaServidor = true;
+
+        console.error(
+            "Falha ao encerrar sessão no servidor:",
+            erro
+        );
+
+    } finally {
+
+        AUTH.limparSessao();
+
+        limparMensagem();
+        mostrarLogin();
+
+        if (falhaServidor) {
+
+            mostrarMensagem(
+                "Acesso local encerrado. Não foi possível confirmar o encerramento no servidor.",
+                "warning"
+            );
+
+        }
+
+        btnSair.disabled = false;
+
+    }
+
+});
+
+/* ================================================== */
+/* MENU INICIAL                                       */
+/* ================================================== */
+
+document.getElementById("menuInicio")
+    .addEventListener("click", () => {
+
+        document.getElementById(
+            "paginaInicio"
+        ).hidden = false;
+
+    });
+
+/* ================================================== */
+/* INICIALIZAÇÃO                                      */
+/* ================================================== */
+
+async function iniciar() {
+
+    try {
+
+        if (!AUTH.obterSessao()) {
+
+            mostrarLogin();
             return;
 
         }
 
-        if (AUTH.exigeTrocaSenha()) {
-
-            mostrarTrocaSenha();
-
-        } else {
-
-            window.location.replace("app.html");
-
-        }
+        await abrirSistema();
 
     } catch (erro) {
 
         AUTH.limparSessao();
+
+        mostrarLogin();
 
         mostrarMensagem(
             erro.message ||
             "Não foi possível validar a sessão."
         );
 
-    } finally {
-
-        carregando(
-            btnEntrar,
-            false,
-            "Entrar"
-        );
-
     }
 
 }
 
-/* INICIALIZAÇÃO */
-
 iniciar();
 
-</script>
+/* ================================================== */
+/* SERVICE WORKER                                     */
+/* ================================================== */
 
-<!-- REGISTRO DO SERVICE WORKER -->
+if ("serviceWorker" in navigator) {
 
-<script>
+    window.addEventListener("load", () => {
 
-    if ("serviceWorker" in navigator) {
+        navigator.serviceWorker
+            .register("./sw.js")
+            .catch(erro => {
 
-        window.addEventListener("load", () => {
+                console.error(
+                    "Falha ao registrar Service Worker:",
+                    erro
+                );
 
-            navigator.serviceWorker
-                .register("./sw.js")
-                .catch(erro => {
+            });
 
-                    console.error(
-                        "Falha ao registrar Service Worker:",
-                        erro
-                    );
+    });
 
-                });
-
-        });
-
-    }
+}
 
 </script>
 
