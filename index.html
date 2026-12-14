@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#172b46">
+
+    <title>Pré-GD Industrial — Spiltag</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<main class="login-page">
+
+    <section class="login-card">
+
+        <img
+            src="assets/logo.png"
+            alt="Spiltag"
+            class="login-logo"
+            onerror="this.hidden=true"
+        >
+
+        <h1 class="login-title">
+            Pré-GD Industrial
+        </h1>
+
+        <p class="login-subtitle">
+            Gestão de Desempenho Industrial
+        </p>
+
+        <div
+            id="mensagem"
+            class="message"
+            role="status"
+            aria-live="polite"
+            hidden
+        ></div>
+
+        <!-- FORMULÁRIO DE LOGIN -->
+
+        <form id="formLogin">
+
+            <div class="form-group">
+                <label for="matricula">Matrícula</label>
+
+                <input
+                    type="text"
+                    id="matricula"
+                    autocomplete="username"
+                    inputmode="numeric"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+
+                <label for="senha">Senha</label>
+
+                <div class="password-field">
+
+                    <input
+                        type="password"
+                        id="senha"
+                        autocomplete="current-password"
+                        required
+                    >
+
+                    <button
+                        type="button"
+                        class="password-toggle"
+                        data-target="senha"
+                        aria-label="Mostrar senha"
+                        aria-pressed="false"
+                    >
+                        <svg width="20" height="20"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7">
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                    </button>
+
+                </div>
+
+            </div>
+
+            <button
+                type="submit"
+                id="btnEntrar"
+                class="btn btn-primary btn-block"
+            >
+                Entrar
+            </button>
+
+        </form>
+
+        <!-- TROCA OBRIGATÓRIA DE SENHA -->
+
+        <form id="formTrocaSenha" hidden>
+
+            <h2 class="card-title">
+                Alteração de senha
+            </h2>
+
+            <p>
+                Por segurança, altere sua senha inicial
+                antes de continuar.
+            </p>
+
+            <div class="form-group">
+
+                <label for="senhaAtual">
+                    Senha atual
+                </label>
+
+                <input
+                    type="password"
+                    id="senhaAtual"
+                    autocomplete="current-password"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="novaSenha">
+                    Nova senha
+                </label>
+
+                <input
+                    type="password"
+                    id="novaSenha"
+                    autocomplete="new-password"
+                    minlength="15"
+                    maxlength="256"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="confirmarSenha">
+                    Confirmar nova senha
+                </label>
+
+                <input
+                    type="password"
+                    id="confirmarSenha"
+                    autocomplete="new-password"
+                    minlength="15"
+                    maxlength="256"
+                    required
+                >
+
+            </div>
+
+            <button
+                type="submit"
+                id="btnTrocarSenha"
+                class="btn btn-primary btn-block"
+            >
+                Alterar senha
+            </button>
+
+            <button
+                type="button"
+                id="btnCancelar"
+                class="btn btn-secondary btn-block"
+                style="margin-top:10px"
+            >
+                Voltar ao login
+            </button>
+
+        </form>
+
+    </section>
+
+</main>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="auth.js"></script>
+
+<script>
+
+"use strict";
+
+const formLogin = document.getElementById("formLogin");
+const formTroca = document.getElementById("formTrocaSenha");
+const mensagem = document.getElementById("mensagem");
+
+const btnEntrar = document.getElementById("btnEntrar");
+const btnTrocar = document.getElementById("btnTrocarSenha");
+const btnCancelar = document.getElementById("btnCancelar");
+
+function mostrarMensagem(texto, tipo = "error") {
+
+    mensagem.textContent = texto;
+    mensagem.className = "message message-" + tipo;
+    mensagem.hidden = false;
+
+}
+
+function limparMensagem() {
+
+    mensagem.textContent = "";
+    mensagem.hidden = true;
+
+}
+
+function carregando(botao, ativo, texto) {
+
+    botao.disabled = ativo;
+    botao.textContent = texto;
+
+}
+
+function mostrarTrocaSenha() {
+
+    formLogin.reset();
+    formLogin.hidden = true;
+    formTroca.hidden = false;
+
+    document.getElementById("senhaAtual").focus();
+
+}
+
+function mostrarLogin() {
+
+    formTroca.reset();
+    formTroca.hidden = true;
+    formLogin.hidden = false;
+
+    document.getElementById("matricula").focus();
+
+}
+
+/* MOSTRAR OU OCULTAR SENHA */
+
+document.querySelectorAll(".password-toggle")
+    .forEach(botao => {
+
+        botao.addEventListener("click", () => {
+
+            const campo = document.getElementById(
+                botao.dataset.target
+            );
+
+            const mostrar = campo.type === "password";
+
+            campo.type = mostrar ? "text" : "password";
+
+            botao.setAttribute(
+                "aria-label",
+                mostrar ? "Ocultar senha" : "Mostrar senha"
+            );
+
+            botao.setAttribute(
+                "aria-pressed",
+                String(mostrar)
+            );
+
+        });
+
+    });
+
+/* LOGIN */
+
+formLogin.addEventListener("submit", async evento => {
+
+    evento.preventDefault();
+
+    limparMensagem();
+
+    const matricula = document
+        .getElementById("matricula").value.trim();
+
+    const senha = document
+        .getElementById("senha").value;
+
+    carregando(btnEntrar, true, "Validando acesso...");
+
+    try {
+
+        await AUTH.entrar(matricula, senha);
+
+        if (AUTH.exigeTrocaSenha()) {
+
+            mostrarTrocaSenha();
+
+        } else {
+
+            window.location.replace("app.html");
+
+        }
+
+    } catch (erro) {
+
+        mostrarMensagem(
+            erro.message || "Não foi possível entrar."
+        );
+
+    } finally {
+
+        document.getElementById("senha").value = "";
+
+        carregando(btnEntrar, false, "Entrar");
+
+    }
+
+});
+
+/* TROCA DE SENHA */
+
+formTroca.addEventListener("submit", async evento => {
+
+    evento.preventDefault();
+
+    limparMensagem();
+
+    const atual = document
+        .getElementById("senhaAtual").value;
+
+    const nova = document
+        .getElementById("novaSenha").value;
+
+    const confirmar = document
+        .getElementById("confirmarSenha").value;
+
+    carregando(btnTrocar, true, "Alterando senha...");
+
+    try {
+
+        await AUTH.trocarSenha(atual, nova, confirmar);
+
+        mostrarLogin();
+
+        mostrarMensagem(
+            "Senha alterada com sucesso. Entre novamente.",
+            "success"
+        );
+
+    } catch (erro) {
+
+        mostrarMensagem(
+            erro.message || "Não foi possível alterar a senha."
+        );
+
+    } finally {
+
+        carregando(btnTrocar, false, "Alterar senha");
+
+    }
+
+});
+
+/* CANCELAR TROCA DE SENHA */
+
+btnCancelar.addEventListener("click", async () => {
+
+    btnCancelar.disabled = true;
+
+    try {
+
+        await AUTH.sair();
+
+    } catch {
+
+        AUTH.limparSessao();
+
+    } finally {
+
+        limparMensagem();
+        mostrarLogin();
+        btnCancelar.disabled = false;
+
+    }
+
+});
+
+/* VERIFICAR SESSÃO EXISTENTE */
+
+async function iniciar() {
+
+    if (!AUTH.obterSessao()) {
+        return;
+    }
+
+    carregando(btnEntrar, true, "Validando sessão...");
+
+    try {
+
+        const sessao = await AUTH.validarSessao();
+
+        if (!sessao) {
+            return;
+        }
+
+        if (AUTH.exigeTrocaSenha()) {
+
+            mostrarTrocaSenha();
+
+        } else {
+
+            window.location.replace("app.html");
+
+        }
+
+    } catch (erro) {
+
+        AUTH.limparSessao();
+
+        mostrarMensagem(
+            erro.message || "Não foi possível validar a sessão."
+        );
+
+    } finally {
+
+        carregando(btnEntrar, false, "Entrar");
+
+    }
+
+}
+
+iniciar();
+
+</script>
+
+</body>
+</html>
