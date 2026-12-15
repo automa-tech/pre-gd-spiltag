@@ -20,6 +20,10 @@ const PAINEL = (() => {
     });
     let sessaoPainel = null;
     let consultaAtual = 0;
+    let relatorioAtual = null;
+    let pendenteAtualizacao = false;
+    let paginaAtual = "";
+    const botaoApresentar = porId("abrirApresentacao");
 
     function dataSaoPaulo() {
         const partes = new Intl.DateTimeFormat("pt-BR", {
@@ -54,9 +58,20 @@ const PAINEL = (() => {
     }
 
     function navegar(pagina, moverFoco = false) {
-        const inicio = pagina === "inicio";
-        porId("paginaInicio").hidden = !inicio;
-        porId("paginaAcesso").hidden = inicio;
+        const mudou = paginaAtual !== pagina;
+        paginaAtual = pagina;
+        porId("paginaInicio").hidden = pagina !== "inicio";
+        porId("paginaAcesso").hidden = pagina !== "acesso";
+        porId("paginaOperacao").hidden = pagina === "inicio" || pagina === "acesso";
+        if (pagina === "inicio" || pagina === "acesso") {
+            if (mudou) OPERACOES.fecharPagina();
+            if (pagina === "inicio" && pendenteAtualizacao) {
+                pendenteAtualizacao = false;
+                carregarRelatorio();
+            }
+        } else if (mudou) {
+            OPERACOES.abrir(pagina);
+        }
         for (const botao of menu.querySelectorAll("[data-pagina]")) {
             const ativo = botao.dataset.pagina === pagina;
             botao.classList.toggle("active", ativo);
@@ -66,7 +81,10 @@ const PAINEL = (() => {
                 botao.removeAttribute("aria-current");
             }
         }
-        if (moverFoco) porId(inicio ? "tituloPainel" : "tituloAcesso").focus();
+        if (moverFoco) {
+            const titulos = {inicio:"tituloPainel",acesso:"tituloAcesso"};
+            porId(titulos[pagina] || "tituloOperacao").focus();
+        }
     }
 
     function montarRecursos(cartao, recursos, diario) {
@@ -177,14 +195,37 @@ const PAINEL = (() => {
             }
         }
         mostrarPeriodo(dados[0]);
+        relatorioAtual = relatorio;
+        botaoApresentar.hidden = !sessaoPainel.podeApresentar;
         resultados.hidden = false;
         mostrarEstado();
     }
 
     function limparResultados() {
+        relatorioAtual = null;
+        botaoApresentar.hidden = true;
         resultados.hidden = true;
         setores.replaceChildren();
         periodos.replaceChildren();
+    }
+
+    async function requisitarSessao(acao,dados) {
+        const atual = sessaoPainel;
+        if (!atual) throw new DOMException("Sessão encerrada.","AbortError");
+        try {
+            const resposta = await API.requisitar(acao,dados,atual.token);
+            if (atual !== sessaoPainel) throw new DOMException("Sessão encerrada.","AbortError");
+            return resposta;
+        } catch (erro) {
+            if (atual !== sessaoPainel) throw new DOMException("Sessão encerrada.","AbortError");
+            if (erro.codigo === "SESSAO_INVALIDA") {
+                AUTH.limparSessao();
+                encerrar();
+                atual.aoExpirar();
+                throw new DOMException("Sessão expirada.","AbortError");
+            }
+            throw erro;
+        }
     }
 
     async function carregarRelatorio() {
@@ -207,17 +248,10 @@ const PAINEL = (() => {
         consultar.textContent = "Consultando…";
         mostrarEstado("Carregando os resultados da reunião…");
         try {
-            const relatorio = await API.requisitar("relatorio", {dataReuniao: data}, sessaoPainel.token);
+            const relatorio = await requisitarSessao("relatorio", {dataReuniao: data});
             if (id === consultaAtual) mostrarRelatorio(relatorio);
         } catch (erro) {
-            if (id !== consultaAtual) return;
-            if (erro.codigo === "SESSAO_INVALIDA") {
-                const aoExpirar = sessaoPainel.aoExpirar;
-                AUTH.limparSessao();
-                encerrar();
-                aoExpirar();
-                return;
-            }
+            if (id !== consultaAtual || erro.name === "AbortError") return;
             mostrarEstado(erro.message || "Não foi possível consultar a reunião.", "error");
         } finally {
             if (id === consultaAtual) {
@@ -230,14 +264,30 @@ const PAINEL = (() => {
 
     function abrir(sessao, aoExpirar) {
         const usuario = sessao.usuario;
-        sessaoPainel = {token: sessao.token, aoExpirar};
+        sessaoPainel = {token: sessao.token, aoExpirar,
+            podeApresentar: usuario.perfil === "MACRO" || sessao.modo === "APRESENTACAO"};
+        const habilitadas = OPERACOES.preparar({
+            sessao, requisitar:requisitarSessao,
+            dataReuniao:()=> relatorioAtual?.dataReuniao || dataConsulta.value,
+            atualizarPainel:()=>{ pendenteAtualizacao = true; }
+        });
+        const acesso = menu.querySelector('[data-pagina="acesso"]');
+        acesso.hidden = sessao.modo === "APRESENTACAO";
+        for (const [chave, nome] of habilitadas) {
+            const botao = document.createElement("button");
+            botao.type = "button";
+            botao.className = "nav-item nav-operacao";
+            botao.dataset.pagina = chave;
+            botao.textContent = nome;
+            menu.insertBefore(botao, acesso);
+        }
         porId("usuarioNome").textContent = usuario.nome || "—";
         porId("usuarioMatricula").textContent = usuario.matricula || "—";
-        porId("usuarioPerfil").textContent = usuario.perfil || "—";
-        porId("usuarioSetor").textContent = usuario.setor || "";
+        porId("usuarioPerfil").textContent = OPERACOES.nomePerfil(usuario.perfil) || "—";
+        porId("usuarioSetor").textContent = OPERACOES.nomePerfil(usuario.setor) || "";
         porId("linhaSetorUsuario").hidden = !usuario.setor;
         porId("versaoSistema").textContent = CONFIG.APP_VERSION;
-        porId("identificacaoUsuario").textContent = [usuario.nome, usuario.perfil].filter(Boolean).join(" · ");
+        porId("identificacaoUsuario").textContent = [usuario.nome, sessao.modo === "APRESENTACAO" ? "Apresentação" : OPERACOES.nomePerfil(usuario.perfil)].filter(Boolean).join(" · ");
         navegar("inicio", true);
         dataConsulta.value = dataSaoPaulo();
         carregarRelatorio();
@@ -246,6 +296,11 @@ const PAINEL = (() => {
     function encerrar() {
         sessaoPainel = null;
         consultaAtual++;
+        paginaAtual = "";
+        pendenteAtualizacao = false;
+        OPERACOES.encerrar();
+        APRESENTACAO.fechar();
+        for (const botao of menu.querySelectorAll(".nav-operacao")) botao.remove();
         limparResultados();
         mostrarEstado();
         formulario.reset();
@@ -262,6 +317,10 @@ const PAINEL = (() => {
     menu.addEventListener("click", evento => {
         const botao = evento.target.closest("[data-pagina]");
         if (botao) navegar(botao.dataset.pagina, true);
+    });
+
+    botaoApresentar.addEventListener("click", () => {
+        if (relatorioAtual && sessaoPainel?.podeApresentar) APRESENTACAO.abrir(relatorioAtual);
     });
 
     formulario.addEventListener("submit", evento => {

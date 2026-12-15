@@ -119,6 +119,11 @@
 
             </div>
 
+            <label class="operacao-checkbox login-apresentacao">
+                <input type="checkbox" id="entrarApresentacao">
+                Entrar em modo apresentação (MACRO)
+            </label>
+
             <button
                 type="submit"
                 id="btnEntrar"
@@ -137,9 +142,8 @@
                 Alteração de senha
             </h2>
 
-            <p>
-                Por segurança, altere sua senha inicial
-                antes de continuar.
+            <p id="orientacaoTrocaSenha">
+                Por segurança, altere sua senha inicial antes de continuar.
             </p>
 
             <div class="form-group">
@@ -369,7 +373,10 @@
                     <p id="mensagemSistema" class="message" role="status" hidden></p>
 
                     <section id="resultadosPainel" aria-labelledby="tituloPeriodo" hidden>
-                        <div id="periodosPainel" class="painel-periodos" role="group" aria-label="Períodos da reunião" hidden></div>
+                        <div class="painel-comandos">
+                            <div id="periodosPainel" class="painel-periodos" role="group" aria-label="Períodos da reunião" hidden></div>
+                            <button id="abrirApresentacao" type="button" class="btn btn-primary" hidden>Apresentar reunião</button>
+                        </div>
                         <div class="painel-periodo-cabecalho">
                             <div>
                                 <h2 id="tituloPeriodo"></h2>
@@ -381,6 +388,11 @@
                     </section>
                 </section>
 
+                <section id="paginaOperacao" aria-labelledby="tituloOperacao" hidden>
+                    <h1 id="tituloOperacao" tabindex="-1"></h1>
+                    <div id="conteudoOperacao"></div>
+                </section>
+
                 <section id="paginaAcesso" aria-labelledby="tituloAcesso" hidden>
                     <h1 id="tituloAcesso" tabindex="-1">Informações de acesso</h1>
                     <dl class="card painel-acesso">
@@ -390,11 +402,40 @@
                         <div id="linhaSetorUsuario" hidden><dt>Setor</dt><dd id="usuarioSetor"></dd></div>
                         <div><dt>Versão</dt><dd id="versaoSistema"></dd></div>
                     </dl>
+                    <button id="btnMinhaSenha" type="button" class="btn btn-secondary">Alterar minha senha</button>
                 </section>
             </div>
         </main>
     </div>
 </div>
+
+<dialog id="dialogoOperacao" class="operacao-dialogo" aria-labelledby="tituloDialogoOperacao">
+    <form method="dialog">
+        <h2 id="tituloDialogoOperacao"></h2>
+        <p></p>
+        <div class="operacao-acoes-dialogo">
+            <button type="submit" value="cancelar" class="btn btn-secondary">Cancelar</button>
+            <button type="submit" value="confirmar" class="btn btn-primary">Confirmar</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="apresentacao" aria-labelledby="tituloSlide">
+    <header class="apresentacao-barra">
+        <img src="assets/logo.png" alt="Spiltag">
+        <span id="referenciaSlide"></span>
+        <button id="fecharApresentacao" type="button" class="btn btn-secondary">Fechar</button>
+    </header>
+    <article id="slideAtual" class="apresentacao-slide">
+        <h2 id="tituloSlide"></h2>
+        <div id="conteudoSlide"></div>
+    </article>
+    <footer class="apresentacao-acoes">
+        <button id="slideAnterior" type="button" class="btn btn-secondary">Anterior</button>
+        <span id="numeroSlide" aria-live="polite"></span>
+        <button id="slideSeguinte" type="button" class="btn btn-primary">Próximo</button>
+    </footer>
+</dialog>
 
 <template id="modeloSetorPainel">
     <article class="card painel-setor">
@@ -442,6 +483,9 @@
 <script src="config.js"></script>
 <script src="api.js"></script>
 <script src="auth.js"></script>
+<script src="mes.js"></script>
+<script src="operacoes.js"></script>
+<script src="apresentacao.js"></script>
 <script src="app.js"></script>
 
 <script>
@@ -562,8 +606,11 @@ function mostrarLogin() {
 /* EXIBIR ALTERAÇÃO DE SENHA                           */
 /* ================================================== */
 
-function mostrarTrocaSenha() {
+function mostrarTrocaSenha(obrigatoria = true) {
 
+    document.getElementById("orientacaoTrocaSenha").textContent = obrigatoria
+        ? "Por segurança, altere sua senha inicial antes de continuar."
+        : "Confirme a senha atual e informe a nova.";
     limparUsuario();
 
     formLogin.reset();
@@ -668,7 +715,8 @@ formLogin.addEventListener("submit", async evento => {
 
     try {
 
-        await AUTH.entrar(matricula, senha);
+        const modo = document.getElementById("entrarApresentacao").checked ? "APRESENTACAO" : "OPERACIONAL";
+        await AUTH.entrar(matricula, senha, modo);
 
         if (AUTH.exigeTrocaSenha()) {
 
@@ -864,6 +912,8 @@ btnSair.addEventListener("click", async () => {
 /* ================================================== */
 /* INICIALIZAÇÃO                                      */
 /* ================================================== */
+
+document.getElementById("btnMinhaSenha").addEventListener("click", () => mostrarTrocaSenha(false));
 
 async function iniciar() {
 
