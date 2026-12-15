@@ -5,22 +5,15 @@ const OPERACOES = (() => {
         MACRO: "MACRO", PPCP: "PPCP", INJECAO_E_SOPRO: "Injeção e Sopro",
         INJECAO: "Injeção", DECORACAO: "Decoração", APRESENTACAO: "Apresentação"
     };
-    const categoriasSetor = {
-        INJECAO_E_SOPRO: ["TESTE", "TRF_TRC"], INJECAO: ["TESTE", "TRF_TRC"],
-        DECORACAO: ["FINAL_LOTE", "DESCARTE_FINAL"]
-    };
-    const indicadores = {
-        TOTAL: "Perdas totais", PROCESSO: "Processo", TESTE: "Teste", TRF_TRC: "TRF/TRC",
-        FINAL_LOTE: "Final de lote", DESCARTE_FINAL: "Descarte final de produção"
-    };
+    const perfisSetoriais = ["INJECAO_E_SOPRO", "INJECAO", "DECORACAO"];
     const paginas = [
         ["usuarios", "Usuários", ["MACRO"]],
         ["cadastros", "Cadastros", ["MACRO"]],
-        ["importacoes", "Importações MES", ["MACRO", ...Object.keys(categoriasSetor)]],
+        ["importacoes", "Importações MES", ["MACRO", ...perfisSetoriais]],
         ["planejamento", "Planejamento PPCP", ["MACRO", "PPCP"]],
-        ["ops", "OPs de sexta-feira", ["MACRO", "PPCP", ...Object.keys(categoriasSetor)]],
-        ["justificativas", "Justificativas", ["MACRO", ...Object.keys(categoriasSetor)]],
-        ["arquivos", "Exportações", ["MACRO", "PPCP", ...Object.keys(categoriasSetor)]],
+        ["ops", "OPs de sexta-feira", ["MACRO", "PPCP", ...perfisSetoriais]],
+        ["justificativas", "Justificativas", ["MACRO", ...perfisSetoriais]],
+        ["arquivos", "Exportações", ["MACRO", "PPCP", ...perfisSetoriais]],
         ["encerramento", "Encerramento e limpeza", ["MACRO"]]
     ];
     const raiz = document.getElementById("paginaOperacao");
@@ -269,6 +262,7 @@ const OPERACOES = (() => {
         const {form, aviso} = formulario(card, "Salvar", async form => {
             const dados = config.campos(form);
             await ui.chamar(config.acao, dados);
+            ui.atualizarPainel();
             const atualizado = await ui.chamar("catalogos").catch(erro => {
                 if (erro.name === "AbortError") throw erro;
                 return null;
@@ -293,6 +287,7 @@ const OPERACOES = (() => {
     async function cadastros(ui) {
         const catalogo = await ui.chamar("catalogos");
         const setores = setoresOpcao(catalogo);
+        const indicadores = catalogo.rotulosPerdas || {};
         editarCadastro(ui, ui.destino, {
             titulo: "Recursos", catalogo, lista:"recursos", acao:"salvarRecurso",
             cabecalho:["Código MES", "Descrição", "Setor", "Situação", "Ação"],
@@ -325,7 +320,7 @@ const OPERACOES = (() => {
             },
             campos(form) { return {codigo:q(form,"codigo").value, descricao:q(form,"descricao").value,
                 categoria:q(form,"categoria").value}; },
-            resumo: ([codigo, descricao, categoria]) => [codigo, descricao, indicadores[categoria]],
+            resumo: ([codigo, descricao, categoria]) => [codigo, descricao, indicadores[categoria] || categoria || "Pendente"],
             editar(form, [codigo, descricao, categoria]) {
                 q(form,"codigo").value = codigo;
                 q(form,"descricao").value = descricao;
@@ -334,7 +329,7 @@ const OPERACOES = (() => {
         });
 
         function indicadoresDoSetor(form) {
-            const permitidos = ["TOTAL", "PROCESSO", ...(categoriasSetor[q(form,"setor").value] || [])];
+            const permitidos = ["TOTAL", ...(catalogo.categoriasPerdasPorSetor?.[q(form,"setor").value] || [])];
             opcoes(q(form,"indicador"), permitidos.map(codigo => [codigo, indicadores[codigo]]));
         }
         editarCadastro(ui, ui.destino, {
@@ -351,7 +346,7 @@ const OPERACOES = (() => {
             },
             campos(form) { return {setor:q(form,"setor").value, indicador:q(form,"indicador").value,
                 vigenteDesde:q(form,"vigencia").value, percentual:q(form,"meta").valueAsNumber / 100}; },
-            resumo: ([setor, indicador, vigencia, meta]) => [perfis[setor] || setor, indicadores[indicador],
+            resumo: ([setor, indicador, vigencia, meta]) => [perfis[setor] || setor, indicadores[indicador] || indicador,
                 textoData(vigencia), numero.format(Number(meta) * 100) + "%"],
             editar(form, [setor, indicador, vigencia, meta]) {
                 q(form,"setor").value = setor;
@@ -439,9 +434,14 @@ const OPERACOES = (() => {
         const dados = await MES.ler(arquivo, tipo);
         const catalogo = await ui.chamar("catalogos");
         const nomesSetores = new Map(setoresOpcao(catalogo));
-        const setorPorRecurso = new Map(catalogo.recursos.map(linha => [String(linha[0]).trim().toUpperCase(), linha[2]]));
+        const recursosPorCodigo = new Map();
+        for (const linha of catalogo.recursos) {
+            const codigo = String(linha[0]).trim().toUpperCase();
+            if (!recursosPorCodigo.has(codigo)) recursosPorCodigo.set(codigo, []);
+            recursosPorCodigo.get(codigo).push(linha);
+        }
         const lotes = new Map();
-        const ausentes = new Set();
+        const problemasCadastro = new Map();
         const diasIgnorados = new Set();
 
         for (const registro of dados.registros) {
@@ -449,9 +449,19 @@ const OPERACOES = (() => {
                 diasIgnorados.add(registro.data);
                 continue;
             }
-            const setor = setorPorRecurso.get(registro.recurso);
-            if (!setor || !nomesSetores.has(setor)) {
-                if (ui.macro) ausentes.add(registro.recurso);
+            const fichas = recursosPorCodigo.get(registro.recurso) || [];
+            const ficha = fichas[0];
+            const setor = ficha?.[2];
+            if (fichas.length !== 1 || ficha[0] !== registro.recurso || !nomesSetores.has(setor)) {
+                if (!ui.macro && fichas.length === 0) continue;
+                let motivo = "Código ausente";
+                if (fichas.length > 1) motivo = "Código duplicado";
+                else if (ficha && ficha[0] !== registro.recurso) motivo = "Ajuste o código para o formato do MES";
+                else if (ficha) motivo = setor
+                    ? 'Setor "' + String(setor).trim() + '" precisa do CODIGO_SETOR da aba SETORES'
+                    : "Preencha o setor";
+                if (!problemasCadastro.has(motivo)) problemasCadastro.set(motivo, new Set());
+                problemasCadastro.get(motivo).add(registro.recurso);
                 continue;
             }
             const chave = registro.data + "|" + setor;
@@ -459,9 +469,10 @@ const OPERACOES = (() => {
             lotes.get(chave).registros.push(registro);
         }
 
-        if (ausentes.size) {
-            throw new Error("Cadastre os recursos e selecione o arquivo novamente. Códigos pendentes — " +
-                [...ausentes].sort().join(", ") + ".");
+        if (problemasCadastro.size) {
+            const detalhes = [...problemasCadastro].map(([motivo, codigos]) =>
+                motivo + " — " + [...codigos].sort().join(", ") + ".");
+            throw new Error("Confira a aba RECURSOS. " + detalhes.join(" "));
         }
         if (!lotes.size && !dados.registros.length && tipo === "PERDAS" && ui.setorial && nomesSetores.size === 1 &&
             dados.datasVazias.length === 1) {
@@ -829,7 +840,7 @@ const OPERACOES = (() => {
         const ui = {
             destino,ativa,dataReuniao:atual.dataReuniao,atualizarPainel:atual.atualizarPainel,
             macro: atual.sessao.usuario.perfil === "MACRO",
-            setorial: Boolean(categoriasSetor[atual.sessao.usuario.perfil]),
+            setorial: perfisSetoriais.includes(atual.sessao.usuario.perfil),
             async chamar(acao,dados) {
                 if (!ativa()) throw new DOMException("Tela fechada.","AbortError");
                 const retorno = await atual.requisitar(acao,dados);

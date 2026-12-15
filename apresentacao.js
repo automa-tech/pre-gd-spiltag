@@ -6,10 +6,6 @@ const APRESENTACAO = (() => {
     const anterior = porId("slideAnterior");
     const seguinte = porId("slideSeguinte");
     const conteudo = porId("conteudoSlide");
-    const nomes = {
-        TOTAL:"Total", PROCESSO:"Processo", TESTE:"Teste", TRF_TRC:"TRF/TRC",
-        FINAL_LOTE:"Final de lote", DESCARTE_FINAL:"Descarte final de produção"
-    };
     const numeros = new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2});
     const percentuais = new Intl.NumberFormat("pt-BR",{style:"percent",maximumFractionDigits:2});
     const valor = v => Number.isFinite(v) ? numeros.format(v) : "Pendente";
@@ -67,8 +63,10 @@ const APRESENTACAO = (() => {
                     "Produzido: " + medida(setor.producao),
                     ...(diario ? ["Atraso: " + medida(setor.atraso)] : [])
                 ],colunas,recursos);
-                adicionar("Perdas",[],["Categoria","Quantidade","Percentual","Meta"],setor.indicadoresPerdas.map(i=>[
-                    nomes[i.categoria] || i.categoria,medida(i.quantidade),taxa(i.percentual),
+                const pendentes = [...new Set(setor.recursos.flatMap(r => r.codigosDePerdaPendentes || []))];
+                const avisos = pendentes.length ? ["Motivos de perda sem classificação — " + pendentes.join(", ")] : [];
+                adicionar("Perdas",avisos,["Categoria","Quantidade","Percentual","Meta"],setor.indicadoresPerdas.map(i=>[
+                    i.rotulo || i.categoria,medida(i.quantidade),taxa(i.percentual),
                     i.metaVariaNoPeriodo ? "Varia no período" : taxa(i.meta)
                 ]));
                 if (setor.opsEmAtraso) {

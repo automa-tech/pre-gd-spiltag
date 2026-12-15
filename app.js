@@ -132,10 +132,38 @@ const PAINEL = (() => {
             barra.style.width = disponivel && escala > 0 ? Math.max(0, medida.valor / escala * 100) + "%" : "0%";
         }
 
-        const perdas = setor.indicadoresPerdas?.find(indicador => indicador.categoria === "TOTAL");
-        campo("perdas").textContent = Number.isFinite(perdas?.percentual)
-            ? percentual.format(perdas.percentual) + " · " + formatarMedida(perdas.quantidade)
-            : formatarMedida(perdas?.quantidade);
+        const indicadoresPerdas = setor.indicadoresPerdas || [];
+        const textoPerda = indicador => Number.isFinite(indicador?.percentual)
+            ? percentual.format(indicador.percentual) + " · " + formatarMedida(indicador.quantidade)
+            : formatarMedida(indicador?.quantidade);
+        campo("perdas").textContent = textoPerda(indicadoresPerdas.find(indicador => indicador.categoria === "TOTAL"));
+
+        const categorias = indicadoresPerdas.filter(indicador => indicador.categoria !== "TOTAL");
+        if (categorias.length) {
+            const bloco = document.createElement("details");
+            const tituloCategorias = document.createElement("summary");
+            tituloCategorias.textContent = "Perdas por categoria";
+            const lista = document.createElement("dl");
+            lista.className = "painel-medidas-secundarias";
+            for (const indicador of categorias) {
+                const linha = document.createElement("div");
+                const titulo = document.createElement("dt");
+                const medida = document.createElement("dd");
+                titulo.textContent = indicador.rotulo || indicador.categoria;
+                medida.textContent = textoPerda(indicador);
+                linha.append(titulo, medida);
+                lista.append(linha);
+            }
+            bloco.append(tituloCategorias, lista);
+            const pendentes = [...new Set((setor.recursos || []).flatMap(recurso => recurso.codigosDePerdaPendentes || []))];
+            if (pendentes.length) {
+                const aviso = document.createElement("p");
+                aviso.className = "text-warning";
+                aviso.textContent = "Motivos de perda sem classificação — " + pendentes.join(", ");
+                bloco.append(aviso);
+            }
+            cartao.querySelector("details").before(bloco);
+        }
 
         cartao.querySelector("[data-linha='atraso']").hidden = !diario;
         campo("atraso").textContent = formatarMedida(setor.atraso);
