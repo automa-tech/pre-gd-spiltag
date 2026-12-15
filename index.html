@@ -94,11 +94,14 @@
                         type="button"
                         class="password-toggle"
                         data-target="senha"
+                        aria-controls="senha"
                         aria-label="Mostrar senha"
                         aria-pressed="false"
                     >
 
                         <svg
+                            aria-hidden="true"
+                            focusable="false"
                             width="20"
                             height="20"
                             viewBox="0 0 24 24"
@@ -143,12 +146,41 @@
 
                 <label for="senhaAtual">Senha atual</label>
 
-                <input
-                    type="password"
-                    id="senhaAtual"
-                    autocomplete="current-password"
-                    required
-                >
+                <div class="password-field">
+
+                    <input
+                        type="password"
+                        id="senhaAtual"
+                        autocomplete="current-password"
+                        required
+                    >
+
+                    <button
+                        type="button"
+                        class="password-toggle"
+                        data-target="senhaAtual"
+                        aria-controls="senhaAtual"
+                        aria-label="Mostrar senha"
+                        aria-pressed="false"
+                    >
+
+                        <svg
+                            aria-hidden="true"
+                            focusable="false"
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                        >
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+
+                    </button>
+
+                </div>
 
             </div>
 
@@ -156,14 +188,42 @@
 
                 <label for="novaSenha">Nova senha</label>
 
-                <input
-                    type="password"
-                    id="novaSenha"
-                    autocomplete="new-password"
-                    minlength="15"
-                    maxlength="256"
-                    required
-                >
+                <div class="password-field">
+
+                    <input
+                        type="password"
+                        id="novaSenha"
+                        autocomplete="new-password"
+                        maxlength="256"
+                        required
+                    >
+
+                    <button
+                        type="button"
+                        class="password-toggle"
+                        data-target="novaSenha"
+                        aria-controls="novaSenha"
+                        aria-label="Mostrar senha"
+                        aria-pressed="false"
+                    >
+
+                        <svg
+                            aria-hidden="true"
+                            focusable="false"
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                        >
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+
+                    </button>
+
+                </div>
 
             </div>
 
@@ -173,14 +233,42 @@
                     Confirmar nova senha
                 </label>
 
-                <input
-                    type="password"
-                    id="confirmarSenha"
-                    autocomplete="new-password"
-                    minlength="15"
-                    maxlength="256"
-                    required
-                >
+                <div class="password-field">
+
+                    <input
+                        type="password"
+                        id="confirmarSenha"
+                        autocomplete="new-password"
+                        maxlength="256"
+                        required
+                    >
+
+                    <button
+                        type="button"
+                        class="password-toggle"
+                        data-target="confirmarSenha"
+                        aria-controls="confirmarSenha"
+                        aria-label="Mostrar senha"
+                        aria-pressed="false"
+                    >
+
+                        <svg
+                            aria-hidden="true"
+                            focusable="false"
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                        >
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+
+                    </button>
+
+                </div>
 
             </div>
 
@@ -515,15 +603,7 @@ function mostrarLogin() {
     formTroca.hidden = true;
     formLogin.hidden = false;
 
-    document.getElementById("senha").type = "password";
-
-    document.querySelectorAll(".password-toggle")
-        .forEach(botao => {
-
-            botao.setAttribute("aria-label", "Mostrar senha");
-            botao.setAttribute("aria-pressed", "false");
-
-        });
+    ocultarSenhas();
 
     exibirTela(telaLogin);
 
@@ -542,6 +622,8 @@ function mostrarTrocaSenha() {
     formLogin.reset();
     formTroca.reset();
 
+    ocultarSenhas();
+
     formLogin.hidden = true;
     formTroca.hidden = false;
 
@@ -555,32 +637,25 @@ function mostrarTrocaSenha() {
 /* MOSTRAR OU OCULTAR SENHA                            */
 /* ================================================== */
 
-document.querySelectorAll(".password-toggle")
-    .forEach(botao => {
+function definirVisibilidadeSenha(botao, campo, mostrar) {
+    campo.type = mostrar ? "text" : "password";
+    botao.setAttribute("aria-label", mostrar ? "Ocultar senha" : "Mostrar senha");
+    botao.setAttribute("aria-pressed", String(mostrar));
+}
 
-        botao.addEventListener("click", () => {
-
-            const campo = document.getElementById(
-                botao.dataset.target
-            );
-
-            const mostrar = campo.type === "password";
-
-            campo.type = mostrar ? "text" : "password";
-
-            botao.setAttribute(
-                "aria-label",
-                mostrar ? "Ocultar senha" : "Mostrar senha"
-            );
-
-            botao.setAttribute(
-                "aria-pressed",
-                String(mostrar)
-            );
-
-        });
-
+function ocultarSenhas() {
+    document.querySelectorAll(".password-toggle").forEach(botao => {
+        const campo = document.getElementById(botao.dataset.target);
+        definirVisibilidadeSenha(botao, campo, false);
     });
+}
+
+document.querySelectorAll(".password-toggle").forEach(botao => {
+    botao.addEventListener("click", () => {
+        const campo = document.getElementById(botao.dataset.target);
+        definirVisibilidadeSenha(botao, campo, campo.type === "password");
+    });
+});
 
 /* ================================================== */
 /* CARREGAR USUÁRIO                                   */
