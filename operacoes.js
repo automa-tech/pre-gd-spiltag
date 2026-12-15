@@ -368,6 +368,7 @@ const OPERACOES = (() => {
                 : dataValida(q(form,"data").value);
             await ui.chamar("salvarPlanejamento", {tipo, data, recurso:q(form,"recurso").value,
                 quantidade:q(form,"quantidade").valueAsNumber});
+            ui.atualizarPainel();
             q(form,"quantidade").value = "";
         }, "Planejamento salvo.");
         const setor = campoFormulario(form,"setor","Setor","select");
