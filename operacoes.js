@@ -394,137 +394,151 @@ const OPERACOES = (() => {
         });
     }
 
-    async function importacoes(ui) {
-        const catalogo = await ui.chamar("catalogos");
-        const card = secao(ui.destino,"Importar relatório do MES");
-        card.append(el("p","Escolha o setor e o arquivo exportado pelo Prodwin. A data é lida do próprio relatório."));
-        const {form, aviso} = formulario(card,"Preparar importação",async form => {
-            const setor = setorInput.value;
-            const tipo = tipoInput.value;
-            const arquivo = arquivoInput.files[0];
-            previa.replaceChildren();
-            const estrutura = await MES.ler(arquivo,tipo);
-            if (!ui.ativa() || setor !== setorInput.value || tipo !== tipoInput.value || arquivo !== arquivoInput.files[0]) {
-                return false;
-            }
-            const cardPrevia = secao(previa,"Prévia da importação");
-            const mapa = new Map(catalogo.recursos.map(linha => [String(linha[0]),linha[2]]));
-            const nomesSetores = new Map(setoresOpcao(catalogo));
-            const processados = new Map();
+    function importacoes(ui) {
+        const card = el("section", null, "card operacao-card");
+        const campos = el("div", null, "operacao-form");
+        card.append(campos);
+        ui.destino.append(card);
+        let fila = Promise.resolve();
 
-            function separar(iso) {
-                const linhas = estrutura.registros.filter(linha => linha.data === iso);
-                const disponiveis = new Map();
-                const pendentes = new Set();
-                for (const linha of linhas) {
-                    const dono = mapa.get(linha.recurso);
-                    if (!dono) pendentes.add(linha.recurso);
-                    else if (setor === "*" || setor === dono) {
-                        if (!disponiveis.has(dono)) disponiveis.set(dono,[]);
-                        disponiveis.get(dono).push(linha);
+        function campoDeArquivo(tipo, rotulo) {
+            const grupo = el("div");
+            const arquivo = campo(grupo, tipo, rotulo, "file", {required: false});
+            const aviso = el("p", null, "operacao-resumo");
+            aviso.setAttribute("role", "status");
+            aviso.hidden = true;
+            grupo.append(aviso);
+            campos.append(grupo);
+            arquivo.addEventListener("change", () => {
+                const selecionado = arquivo.files[0];
+                if (!selecionado) return;
+                arquivo.disabled = true;
+                grupo.setAttribute("aria-busy", "true");
+                mensagem(aviso, "Aguardando importação…");
+                fila = fila.then(async () => {
+                    if (!ui.ativa()) return;
+                    mensagem(aviso, "Lendo relatório…");
+                    await importarArquivoMes(ui, selecionado, tipo, aviso);
+                }).catch(erro => {
+                    if (ui.ativa() && erro.name !== "AbortError") {
+                        mensagem(aviso, erro.message || "Não foi possível importar o relatório.", "error");
                     }
-                }
-                return {disponiveis,pendentes:[...pendentes],total:linhas.length};
-            }
-
-            async function gravar(dados, nomeSetor) {
-                let retorno = await ui.chamar("importarMes",dados);
-                while (retorno.status === "CONFIRMAR_SUBSTITUICAO") {
-                    const ok = await confirmarAcao("Substituir importação?",
-                        "Já existe um lote de " + (tipo === "PERDAS" ? "perdas" : "produção") +
-                        " para " + textoData(dados.data) + " em " + nomeSetor + ". Confirme a substituição desse lote.");
-                    if (!ok) return null;
-                    retorno = await ui.chamar("importarMes",{...dados,substituirId:retorno.importacaoAtual});
-                }
-                if (retorno.status === "RECURSOS_PENDENTES") {
-                    throw new Error("Recursos pendentes: " + retorno.recursos.join(", ") + ".");
-                }
-                if (retorno.status !== "IMPORTADO") throw new Error("O servidor não confirmou a importação.");
-                return retorno;
-            }
-
-            const {form: confirmar, enviar} = formulario(cardPrevia,"Importar",async (form, status) => {
-                const data = dataValida(q(form,"data").value);
-                const {disponiveis, pendentes,total} = separar(data);
-                if (ui.macro && pendentes.length) throw new Error("Cadastre os recursos pendentes antes de importar.");
-                if (!disponiveis.size && setor !== "*" && tipo === "PERDAS" &&
-                    (total === 0 || catalogo.recursos.some(linha => linha[2] === setor)) &&
-                    q(form,"semPerdas").checked) disponiveis.set(setor,[]);
-                if (!disponiveis.size) throw new Error("Nenhuma linha disponível. Confira o setor e a data.");
-                const finalizados = processados.get(data) || new Set();
-                processados.set(data,finalizados);
-                const pedidos = [...disponiveis].filter(([codigo]) => !finalizados.has(codigo))
-                    .map(([codigo,registros]) => ({setor:codigo,tipo,data,arquivo:arquivo.name,registros}));
-                if (pedidos.some(dados => JSON.stringify(dados).length > 7900000)) {
-                    throw new Error("O recorte é muito grande para uma importação.");
-                }
-                const concluidos = [];
-                const problemas = [];
-                for (const dados of pedidos) {
-                    const nomeSetor = nomesSetores.get(dados.setor);
-                    try {
-                        const retorno = await gravar(dados,nomeSetor);
-                        if (!retorno) {
-                            problemas.push(nomeSetor + ": substituição cancelada.");
-                            continue;
-                        }
-                        finalizados.add(dados.setor);
-                        ui.atualizarPainel();
-                        concluidos.push((setor === "*" ? nomeSetor + ": " : "") + retorno.quantidade + " linha(s) importada(s)." +
-                            (retorno.codigosDePerdaPendentes?.length
-                                ? " Classificações pendentes: " + retorno.codigosDePerdaPendentes.join(", ") + "." : ""));
-                    } catch (erro) {
-                        if (erro.name === "AbortError") throw erro;
-                        problemas.push(nomeSetor + ": " + erro.message);
-                    }
-                }
-                if (concluidos.length) {
-                    mensagem(resultado,[resultado.textContent,...concluidos].filter(Boolean).join(" "),"success");
-                }
-                if (problemas.length) mensagem(status,problemas.join(" "),"warning");
-                else confirmar.hidden = true;
-                return false;
+                }).finally(() => {
+                    arquivo.value = "";
+                    arquivo.disabled = false;
+                    grupo.removeAttribute("aria-busy");
+                });
             });
-            const data = campoFormulario(confirmar,"data","Data de referência","select");
-            opcoes(data,estrutura.datas.map(iso => [iso,textoData(iso)]),null);
-            const semPerdas = campoFormulario(confirmar,"semPerdas","Confirmo que o setor ficou sem perdas nesta data",
-                "checkbox",{required:false});
-            const resumo = el("p",null,"operacao-resumo");
-            cardPrevia.insertBefore(resumo,confirmar);
-            const resultado = el("p");
-            resultado.setAttribute("role","status");
-            resultado.hidden = true;
-            cardPrevia.append(resultado);
-            function atualizar() {
-                const {disponiveis,pendentes,total} = separar(data.value);
-                const contagens = [...disponiveis].map(([codigo,linhas])=>nomesSetores.get(codigo) + ": " + linhas.length);
-                resumo.textContent = total + " linha(s) no arquivo para a data." +
-                    (contagens.length ? " " + contagens.join(" · ") + "." : " Nenhuma linha dos setores selecionados.") +
-                    (pendentes.length ? (ui.macro ? " Códigos sem cadastro: " : " Códigos fora do cadastro visível: ") +
-                        pendentes.join(", ") + "." : "");
-                semPerdas.checked = false;
-                const vazio = setor !== "*" && tipo === "PERDAS" && !disponiveis.size &&
-                    (total === 0 || catalogo.recursos.some(linha => linha[2] === setor));
-                semPerdas.disabled = !vazio;
-                semPerdas.parentElement.hidden = !vazio;
-                enviar.disabled = (ui.macro && pendentes.length > 0) || (!disponiveis.size && !vazio);
+        }
+
+        campoDeArquivo("PERDAS", "Quantidade de refugo por operador");
+        campoDeArquivo("PRODUCAO", "Produção por máquina e turno");
+    }
+
+    async function importarArquivoMes(ui, arquivo, tipo, aviso) {
+        const dados = await MES.ler(arquivo, tipo);
+        const catalogo = await ui.chamar("catalogos");
+        const nomesSetores = new Map(setoresOpcao(catalogo));
+        const setorPorRecurso = new Map(catalogo.recursos.map(linha => [String(linha[0]).trim().toUpperCase(), linha[2]]));
+        const lotes = new Map();
+        const ausentes = new Set();
+        const diasIgnorados = new Set();
+
+        for (const registro of dados.registros) {
+            if ([0, 6].includes(new Date(registro.data + "T00:00:00Z").getUTCDay())) {
+                diasIgnorados.add(registro.data);
+                continue;
             }
-            data.addEventListener("change",atualizar);
-            atualizar();
-            mensagem(aviso,"");
-            return false;
-        });
-        const setorInput = campoFormulario(form,"setor","Setor","select");
-        const opcoesSetor = setoresOpcao(catalogo);
-        if (ui.macro) opcoesSetor.unshift(["*","Todos os setores com registros"]);
-        opcoes(setorInput,opcoesSetor,ui.setorial ? null : "Selecione");
-        if (ui.setorial) setorInput.disabled = true;
-        const tipoInput = campoFormulario(form,"tipo","Relatório","select");
-        opcoes(tipoInput,[["PRODUCAO","Produção por máquina, dia e turno"],["PERDAS","Ocorrência de perda por operador"]]);
-        const arquivoInput = campoFormulario(form,"arquivo","Arquivo do MES","file",{accept:".xls,.xlsx"});
-        const previa = el("div");
-        ui.destino.append(previa);
-        form.addEventListener("change",() => { previa.replaceChildren(); mensagem(aviso,""); });
+            const setor = setorPorRecurso.get(registro.recurso);
+            if (!setor || !nomesSetores.has(setor)) {
+                if (ui.macro) ausentes.add(registro.recurso);
+                continue;
+            }
+            const chave = registro.data + "|" + setor;
+            if (!lotes.has(chave)) lotes.set(chave, {tipo, setor, data: registro.data, arquivo: arquivo.name, registros: []});
+            lotes.get(chave).registros.push(registro);
+        }
+
+        if (ausentes.size) {
+            throw new Error("Cadastre os recursos e selecione o arquivo novamente. Códigos pendentes — " +
+                [...ausentes].sort().join(", ") + ".");
+        }
+        if (!lotes.size && !dados.registros.length && tipo === "PERDAS" && ui.setorial && nomesSetores.size === 1 &&
+            dados.datasVazias.length === 1) {
+            const data = dataValida(dados.datasVazias[0]);
+            const [setor] = nomesSetores.keys();
+            const confirmou = await confirmarAcao("Registrar dia sem refugo?",
+                "O relatório de " + textoData(data) + " está vazio. Confirme que o seu setor ficou sem refugo.");
+            if (!confirmou) {
+                mensagem(aviso, "Importação cancelada.");
+                return;
+            }
+            lotes.set(data + "|" + setor, {tipo, setor, data, arquivo: arquivo.name, registros: []});
+        }
+        if (!lotes.size) {
+            const texto = diasIgnorados.size && dados.registros.every(registro => diasIgnorados.has(registro.data))
+                ? "O relatório contém somente datas de sábado ou domingo, fora do calendário do Pré-GD."
+                : ui.setorial ? "O arquivo não contém registros vinculados ao seu setor."
+                    : "O arquivo não contém registros de produção ou refugo para os setores cadastrados.";
+            throw new Error(texto);
+        }
+        if ([...lotes.values()].some(lote => JSON.stringify(lote).length > 7900000)) {
+            throw new Error("Um dos lotes é muito grande para importar. Divida o arquivo por data ou setor.");
+        }
+
+        mensagem(aviso, "Importando…");
+        let linhas = 0;
+        const datas = new Set();
+        const setores = new Set();
+        const motivos = new Set();
+        const problemas = [];
+        for (const lote of [...lotes.values()].sort((a, b) => a.data.localeCompare(b.data))) {
+            const nomeSetor = nomesSetores.get(lote.setor);
+            try {
+                const retorno = await gravarLoteMes(ui, lote, nomeSetor);
+                if (!retorno) {
+                    problemas.push(textoData(lote.data) + " em " + nomeSetor + " — substituição cancelada.");
+                    continue;
+                }
+                datas.add(lote.data);
+                setores.add(lote.setor);
+                linhas += retorno.quantidade;
+                for (const codigo of retorno.codigosDePerdaPendentes || []) motivos.add(codigo);
+                ui.atualizarPainel();
+            } catch (erro) {
+                if (erro.name === "AbortError") throw erro;
+                problemas.push(textoData(lote.data) + " em " + nomeSetor + " — " + erro.message);
+            }
+        }
+        const partes = [];
+        if (datas.size) {
+            partes.push(linhas
+                ? numero.format(linhas) + (linhas === 1 ? " linha importada" : " linhas importadas") +
+                    " em " + (datas.size === 1 ? textoData([...datas][0]) : datas.size + " datas") +
+                    (setores.size > 1 ? " · " + setores.size + " setores." : ".")
+                : "Dia sem refugo registrado em " + textoData([...datas][0]) + ".");
+        }
+        if (motivos.size) partes.push("Motivos de refugo sem classificação — " + [...motivos].sort().join(", ") + ".");
+        if (diasIgnorados.size) partes.push("Datas fora do calendário ignoradas — " +
+            [...diasIgnorados].sort().map(textoData).join(", ") + ".");
+        partes.push(...problemas);
+        mensagem(aviso, partes.join(" "), motivos.size || problemas.length || diasIgnorados.size ? "warning" : "success");
+    }
+
+    async function gravarLoteMes(ui, lote, nomeSetor) {
+        let retorno = await ui.chamar("importarMes", lote);
+        while (retorno.status === "CONFIRMAR_SUBSTITUICAO") {
+            const tipo = lote.tipo === "PERDAS" ? "refugo" : "produção";
+            const confirmou = await confirmarAcao("Substituir importação?",
+                "Já existe um lote de " + tipo + " para " + textoData(lote.data) + " em " + nomeSetor + ".");
+            if (!confirmou) return null;
+            retorno = await ui.chamar("importarMes", {...lote, substituirId: retorno.importacaoAtual});
+        }
+        if (retorno.status === "RECURSOS_PENDENTES") {
+            throw new Error("Recursos pendentes — " + retorno.recursos.join(", ") + ".");
+        }
+        if (retorno.status !== "IMPORTADO") throw new Error("O servidor não confirmou a importação.");
+        return retorno;
     }
 
     async function ops(ui) {
