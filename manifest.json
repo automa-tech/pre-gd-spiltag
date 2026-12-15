@@ -1,33 +1,33 @@
 {
-    "id": "./",
-    "name": "Pré-GD Industrial — Spiltag",
-    "short_name": "Pré-GD",
-    "description": "Sistema de Gestão de Desempenho Industrial",
-    "lang": "pt-BR",
-    "start_url": "./index.html",
-    "scope": "./",
-    "display": "standalone",
-    "orientation": "any",
-    "background_color": "#f4f6f9",
-    "theme_color": "#172b46",
-    "icons": [
-        {
-            "src": "assets/icon-152.png",
-            "sizes": "152x152",
-            "type": "image/png",
-            "purpose": "any"
-        },
-        {
-            "src": "assets/icon-192.png",
-            "sizes": "192x192",
-            "type": "image/png",
-            "purpose": "any"
-        },
-        {
-            "src": "assets/icon-512.png",
-            "sizes": "512x512",
-            "type": "image/png",
-            "purpose": "any"
-        }
-    ]
+  "id": "/pre-gd-spiltag/",
+  "name": "Pré-GD Industrial — Spiltag",
+  "short_name": "Pré-GD",
+  "description": "Sistema de Gestão de Desempenho Industrial",
+  "lang": "pt-BR",
+  "start_url": "/pre-gd-spiltag/index.html",
+  "scope": "/pre-gd-spiltag/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f9",
+  "theme_color": "#172b46",
+  "icons": [
+    {
+      "src": "/pre-gd-spiltag/assets/icon-152.png",
+      "sizes": "152x152",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pre-gd-spiltag/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pre-gd-spiltag/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }
