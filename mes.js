@@ -62,7 +62,8 @@ const MES = (() => {
     }
 
     function analisar(leitor, bytes, tipo) {
-        const arquivo = leitor.read(bytes, {type: "array"});
+        // A dimensão declarada pelo Prodwin pode terminar antes da última linha com dados.
+        const arquivo = leitor.read(bytes, {type: "array", nodim: true});
         const aba = arquivo.Sheets.Geral;
         if (!aba?.["!ref"]) throw new Error("O relatório do MES precisa conter a aba Geral.");
         const limite = leitor.utils.decode_range(aba["!ref"]).e.r;
