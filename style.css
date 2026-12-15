@@ -854,6 +854,55 @@ tbody tr:hover {
     overflow-wrap: anywhere;
 }
 
+.planejamento-filtros {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 220px));
+}
+
+.planejamento-setores {
+    margin: 18px 0 14px;
+}
+
+.planejamento-setores [aria-pressed="true"] {
+    background: var(--primary);
+    color: white;
+}
+
+.planejamento-form {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.planejamento-form .operacao-tabela {
+    margin-top: 0;
+}
+
+.planejamento-nota,
+.planejamento-contagem {
+    color: var(--muted);
+}
+
+.planejamento-nota {
+    margin: 0;
+}
+
+.planejamento-grade [type="number"] {
+    width: clamp(110px, 16vw, 158px);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.planejamento-grade :is(th, td):not(:first-child) {
+    text-align: right;
+}
+
+.planejamento-grade tfoot tr {
+    background: var(--background);
+    font-weight: 600;
+}
+
+.planejamento-contagem {
+    margin-right: auto;
+}
+
 .operacao-resumo {
     color: var(--primary);
     margin: 16px 0 0;

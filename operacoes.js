@@ -360,34 +360,239 @@ const OPERACOES = (() => {
 
     async function planejamento(ui) {
         const catalogo = await ui.chamar("catalogos");
-        const card = secao(ui.destino, "Planejado por recurso");
-        const {form} = formulario(card, "Salvar planejado", async form => {
-            const tipo = q(form,"tipo").value;
-            const data = tipo === "SEMANAL"
-                ? dataValida(q(form,"data").value,[1],"O planejamento semanal começa na segunda-feira.")
-                : dataValida(q(form,"data").value);
-            await ui.chamar("salvarPlanejamento", {tipo, data, recurso:q(form,"recurso").value,
-                quantidade:q(form,"quantidade").valueAsNumber});
-            ui.atualizarPainel();
-            q(form,"quantidade").value = "";
-        }, "Planejamento salvo.");
-        const setor = campoFormulario(form,"setor","Setor","select");
-        opcoes(setor,setoresOpcao(catalogo));
-        const recurso = campoFormulario(form,"recurso","Recurso ativo","select");
-        const tipo = campoFormulario(form,"tipo","Tipo","select");
-        opcoes(tipo,[["DIARIO","Diário"],["SEMANAL","Semanal"]]);
-        const data = campoFormulario(form,"data","Data de referência","date");
-        campoFormulario(form,"quantidade","Quantidade planejada","number",{min:0,step:"any"});
-        function listar() {
-            opcoes(recurso,catalogo.recursos.filter(linha => linha[2] === setor.value &&
-                (linha[3] === true || linha[3] === "SIM")).map(recursoOpcao));
+        const setores = setoresOpcao(catalogo);
+        const card = secao(ui.destino, "Planejado por setor");
+        if (!setores.length) {
+            card.append(el("p", "Nenhum setor cadastrado."));
+            return;
         }
-        listar();
-        setor.addEventListener("change",listar);
-        tipo.addEventListener("change", () => {
-            data.parentElement.firstChild.textContent = tipo.value === "SEMANAL"
-                ? "Segunda-feira da semana planejada" : "Data de referência";
+
+        const filtros = el("div", null, "operacao-form planejamento-filtros");
+        const tipo = campo(filtros, "tipo", "Tipo", "select");
+        opcoes(tipo, [["DIARIO", "Diário"], ["SEMANAL", "Semanal"]], null);
+        const data = campo(filtros, "data", "Data de referência", "date");
+        card.append(filtros);
+        const abas = el("div", null, "operacao-acoes planejamento-setores");
+        abas.setAttribute("role", "group");
+        abas.setAttribute("aria-label", "Setores");
+        card.append(abas);
+
+        const avisoConsulta = el("p");
+        avisoConsulta.setAttribute("role", "status");
+        avisoConsulta.hidden = true;
+        const recarregar = botao("Recarregar dados", async () => {
+            if (recorte?.rascunho.size && !await confirmarAcao("Recarregar planejamento?",
+                "Os valores ainda não salvos deste setor e período serão descartados.")) return;
+            recorte?.rascunho.clear();
+            carregar();
         });
+        recarregar.hidden = true;
+        card.append(avisoConsulta, recarregar);
+
+        let setor = setores[0][0];
+        let consulta = 0;
+        let recorte = null;
+        let elementos = [];
+        const rascunhos = new Map();
+        const datasPorTipo = new Map();
+        const botoesSetor = setores.map(([codigo, nome]) => {
+            const controle = botao(nome, () => {
+                if (setor === codigo) return;
+                setor = codigo;
+                carregar();
+            });
+            abas.append(controle);
+            return [codigo, controle];
+        });
+        const {form, aviso, enviar} = formulario(card, "Salvar planejamento", async () => {
+            const atual = recorte;
+            const alteracoes = elementos.map(item => atual.rascunho.get(item.recurso)).filter(Boolean);
+            if (!alteracoes.length) return "Nenhuma alteração para salvar.";
+            for (const controle of [tipo, data, ...botoesSetor.map(([, botao]) => botao), ...elementos.map(item => item.entrada)]) {
+                controle.disabled = true;
+            }
+            ui.atualizarPainel();
+            try {
+                const retorno = await ui.chamar("salvarPlanejamentoSetor", {
+                    tipo: atual.tipo, data: atual.data, setor: atual.setor, alteracoes
+                });
+                for (const item of elementos) {
+                    const alteracao = atual.rascunho.get(item.recurso);
+                    if (alteracao) item.planejado = alteracao.quantidade;
+                }
+                atual.rascunho.clear();
+                recarregar.hidden = true;
+                atualizarTotais();
+                return retorno.quantidade === 1 ? "1 recurso salvo." :
+                    retorno.quantidade ? retorno.quantidade + " recursos salvos." : "Planejamento já estava atualizado.";
+            } catch (erro) {
+                recarregar.hidden = false;
+                throw erro;
+            } finally {
+                for (const controle of [tipo, data, ...botoesSetor.map(([, botao]) => botao), ...elementos.map(item => item.entrada)]) {
+                    controle.disabled = false;
+                }
+            }
+        });
+        form.classList.add("planejamento-form");
+        const acoes = form.lastElementChild;
+        const preenchidos = el("span", null, "planejamento-contagem");
+        acoes.prepend(preenchidos);
+        const nota = el("p", "Vazio fica pendente. Digite 0 quando não houver produção planejada.", "planejamento-nota");
+        const cab = ["Máquina", "Produzido", "Planejado", "Atraso"];
+        const grade = tabela(form, cab, []);
+        grade.classList.add("planejamento-grade");
+        const rodape = grade.createTFoot();
+        const linhaTotal = rodape.insertRow();
+        const rotuloTotal = el("th", "Total do setor");
+        rotuloTotal.scope = "row";
+        linhaTotal.append(rotuloTotal);
+        const totalProduzido = linhaTotal.insertCell();
+        const totalPlanejado = linhaTotal.insertCell();
+        const totalAtraso = linhaTotal.insertCell();
+        form.prepend(nota, grade.parentElement);
+        form.hidden = true;
+
+        function dataInicial(reuniao) {
+            if (!reuniao) return "";
+            const referencia = new Date(reuniao + "T00:00:00Z");
+            if (!Number.isFinite(referencia.getTime())) return "";
+            const recuo = [2, 3, 1, 1, 1, 1, 1][referencia.getUTCDay()];
+            referencia.setUTCDate(referencia.getUTCDate() - recuo);
+            return referencia.toISOString().slice(0, 10);
+        }
+
+        function somar(valores, parcial = false) {
+            const numeros = valores.filter(Number.isFinite);
+            if (!numeros.length) return "—";
+            return numero.format(numeros.reduce((a, b) => a + b, 0)) +
+                (parcial || numeros.length < valores.length ? " (parcial)" : "");
+        }
+
+        function atualizarTotais() {
+            const planejados = [];
+            const atrasos = [];
+            for (const item of elementos) {
+                const quantidade = Number.isFinite(item.entrada.valueAsNumber) && item.entrada.validity.valid
+                    ? item.entrada.valueAsNumber : null;
+                const atraso = quantidade !== null && item.producao?.completo && Number.isFinite(item.producao.valor)
+                    ? Math.min(0, item.producao.valor - quantidade) : null;
+                planejados.push(quantidade);
+                atrasos.push(atraso);
+                item.atraso.textContent = atraso === null ? "—" : numero.format(atraso);
+                item.atraso.classList.toggle("text-danger", atraso < 0);
+            }
+            totalProduzido.textContent = somar(elementos.map(item => item.producao?.valor),
+                elementos.some(item => !item.producao?.completo));
+            totalPlanejado.textContent = somar(planejados);
+            totalAtraso.textContent = somar(atrasos);
+            preenchidos.textContent = planejados.filter(Number.isFinite).length + " de " + elementos.length + " preenchidos";
+        }
+
+        function mostrarRecursos(ativos, periodo) {
+            const dadosPorRecurso = new Map((periodo.setores.find(item => item.codigo === recorte.setor)?.recursos || [])
+                .map(item => [item.recurso, item]));
+            const linhas = ativos.map(([recurso, descricao]) => {
+                const dados = dadosPorRecurso.get(recurso);
+                const planejado = dados?.planejado?.valor ?? null;
+                const producao = dados?.producao;
+                const rascunho = recorte.rascunho.get(recurso);
+                const entrada = el("input");
+                Object.assign(entrada, {type: "number", inputMode: "decimal", min: "0", step: "any",
+                    value: (rascunho ? rascunho.quantidade : planejado) ?? "", readOnly: periodo.encerrado});
+                entrada.setAttribute("aria-label", "Planejado de " + recurso);
+                const atraso = el("span");
+                const item = {recurso, producao, planejado, entrada, atraso};
+                elementos.push(item);
+                entrada.addEventListener("input", () => {
+                    if (entrada.validity.valid) {
+                        const quantidade = entrada.value === "" ? null : entrada.valueAsNumber;
+                        const anterior = recorte.rascunho.has(recurso) ? recorte.rascunho.get(recurso).anterior : item.planejado;
+                        if (quantidade === item.planejado) recorte.rascunho.delete(recurso);
+                        else recorte.rascunho.set(recurso, {recurso, quantidade, anterior});
+                    }
+                    mensagem(aviso, "");
+                    atualizarTotais();
+                });
+                const nome = recurso + (descricao && descricao !== recurso ? " · " + descricao : "");
+                const produzido = Number.isFinite(producao?.valor)
+                    ? numero.format(producao.valor) + (producao.completo ? "" : " (parcial)") : "—";
+                return [nome, produzido, entrada, atraso];
+            });
+            lista(grade, cab, linhas, "Nenhuma máquina ativa neste setor.");
+            grade.append(rodape);
+            rodape.hidden = !linhas.length;
+            atualizarTotais();
+            form.hidden = false;
+            const editavel = !periodo.encerrado && linhas.length > 0;
+            nota.hidden = !editavel;
+            acoes.hidden = !editavel;
+            enviar.disabled = !editavel;
+            if (periodo.encerrado) mensagem(avisoConsulta, "Período encerrado. Planejamento disponível para consulta.");
+        }
+
+        async function carregar() {
+            const atual = ++consulta;
+            form.hidden = true;
+            recarregar.hidden = true;
+            mensagem(aviso, "");
+            elementos = [];
+            recorte = null;
+            const filtros = {tipo: tipo.value, data: data.value, setor};
+            for (const [codigo, botao] of botoesSetor) botao.setAttribute("aria-pressed", String(codigo === setor));
+            if (!filtros.data) {
+                mensagem(avisoConsulta, "Selecione a data de referência.");
+                return;
+            }
+            try {
+                const semanal = filtros.tipo === "SEMANAL";
+                const inicio = semanal
+                    ? dataValida(filtros.data, [1], "O planejamento semanal começa na segunda-feira.")
+                    : dataValida(filtros.data);
+                const proxima = new Date(inicio + "T00:00:00Z");
+                proxima.setUTCDate(proxima.getUTCDate() + 7);
+                const reuniao = semanal ? proxima.toISOString().slice(0, 10) : dataReuniao(inicio);
+                mensagem(avisoConsulta, "Carregando planejamento…");
+                const relatorio = await ui.chamar("relatorio", {dataReuniao: reuniao, setor: filtros.setor});
+                if (atual !== consulta) return;
+                const periodo = relatorio.periodos.find(item => item.tipo === filtros.tipo && item.inicio === inicio);
+                if (!periodo) throw new Error("Período indisponível.");
+                const chave = JSON.stringify(filtros);
+                if (!rascunhos.has(chave)) rascunhos.set(chave, new Map());
+                recorte = {...filtros, rascunho: rascunhos.get(chave)};
+                const ativos = catalogo.recursos.filter(linha => linha[2] === filtros.setor &&
+                    (linha[3] === true || linha[3] === "SIM")).sort((a, b) =>
+                    String(a[0]).localeCompare(String(b[0]), "pt-BR", {numeric: true}));
+                mensagem(avisoConsulta, "");
+                mostrarRecursos(ativos, periodo);
+            } catch (erro) {
+                if (atual === consulta && erro.name !== "AbortError") {
+                    mensagem(avisoConsulta, erro.message, "warning");
+                    recarregar.hidden = false;
+                }
+            }
+        }
+
+        data.value = dataInicial(ui.dataReuniao());
+        datasPorTipo.set("DIARIO", data.value);
+        data.addEventListener("change", () => {
+            datasPorTipo.set(tipo.value, data.value);
+            carregar();
+        });
+        tipo.addEventListener("change", () => {
+            const semanal = tipo.value === "SEMANAL";
+            let valor = datasPorTipo.get(tipo.value);
+            if (valor === undefined && data.value) {
+                const segunda = new Date(data.value + "T00:00:00Z");
+                segunda.setUTCDate(segunda.getUTCDate() - ((segunda.getUTCDay() + 6) % 7));
+                valor = segunda.toISOString().slice(0, 10);
+            }
+            data.value = valor || "";
+            data.parentElement.firstChild.textContent = semanal
+                ? "Segunda-feira da semana planejada" : "Data de referência";
+            carregar();
+        });
+        carregar();
     }
 
     function importacoes(ui) {
