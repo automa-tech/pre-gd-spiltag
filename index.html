@@ -328,144 +328,112 @@
 <!-- ================================================== -->
 
 <div id="telaSistema" hidden>
-
     <div class="app-layout">
-
-        <!-- MENU LATERAL -->
-
         <aside class="sidebar">
-
-            <div
-                style="
-                    background:#ffffff;
-                    padding:20px;
-                    text-align:center;
-                "
-            >
-
-                <img
-                    src="assets/logo.png"
-                    alt="Spiltag"
-                    class="sidebar-logo"
-                    style="max-width:150px"
-                >
-
+            <div class="sidebar-logo">
+                <img src="assets/logo.png" alt="Spiltag">
             </div>
-
-            <nav
-                id="menuPrincipal"
-                class="sidebar-nav"
-                aria-label="Menu principal"
-            >
-
-                <button
-                    type="button"
-                    id="menuInicio"
-                    class="nav-item active"
-                >
-                    Início
+            <nav id="menuPrincipal" class="sidebar-nav" aria-label="Menu principal">
+                <button type="button" class="nav-item active" data-pagina="inicio" aria-current="page">
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v9H3zm11 0h7v5h-7zm0 9h7v9h-7zM3 16h7v5H3z"/></svg>
+                    Visão geral
                 </button>
-
+                <button type="button" class="nav-item" data-pagina="acesso">
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></svg>
+                    Informações de acesso
+                </button>
             </nav>
-
         </aside>
 
-        <!-- ÁREA PRINCIPAL -->
-
         <main class="main-content">
-
             <header class="topbar">
-
-                <div>
-
-                    <strong>Pré-GD Industrial</strong>
-
-                    <div
-                        id="identificacaoUsuario"
-                        style="font-size:13px"
-                    ></div>
-
+                <strong>Pré-GD Industrial</strong>
+                <div class="topbar-session">
+                    <span id="identificacaoUsuario"></span>
+                    <button type="button" id="btnSair" class="btn btn-secondary">Sair</button>
                 </div>
-
-                <button
-                    type="button"
-                    id="btnSair"
-                    class="btn btn-secondary"
-                >
-                    Sair
-                </button>
-
             </header>
 
-            <!-- CONTEÚDO DINÂMICO -->
-
-            <section
-                id="conteudoPrincipal"
-                class="page-content"
-            >
-
-                <div
-                    id="mensagemSistema"
-                    class="message"
-                    role="status"
-                    aria-live="polite"
-                    hidden
-                ></div>
-
-                <div id="paginaInicio">
-
-                    <div class="card">
-
-                        <h1 class="card-title">
-                            Painel inicial
-                        </h1>
-
-                        <p id="boasVindas"></p>
-
-                        <p>
-                            Sistema de Gestão de Desempenho
-                            Industrial — Spiltag.
-                        </p>
-
+            <div id="conteudoPrincipal" class="page-content">
+                <section id="paginaInicio" aria-labelledby="tituloPainel">
+                    <div class="painel-heading">
+                        <h1 id="tituloPainel" tabindex="-1">Visão geral</h1>
+                        <form id="formConsultaPainel" class="painel-filtros">
+                            <div>
+                                <label for="dataConsultaPainel">Data da reunião</label>
+                                <input type="date" id="dataConsultaPainel" required>
+                            </div>
+                            <button id="btnConsultaPainel" type="submit" class="btn btn-primary">Consultar</button>
+                        </form>
                     </div>
+                    <p id="mensagemSistema" class="message" role="status" hidden></p>
 
-                    <div class="card">
+                    <section id="resultadosPainel" aria-labelledby="tituloPeriodo" hidden>
+                        <div id="periodosPainel" class="painel-periodos" role="group" aria-label="Períodos da reunião" hidden></div>
+                        <div class="painel-periodo-cabecalho">
+                            <div>
+                                <h2 id="tituloPeriodo"></h2>
+                                <p id="datasPeriodo"></p>
+                            </div>
+                            <span id="estadoPeriodo" class="painel-estado" hidden>Encerrado</span>
+                        </div>
+                        <div id="setoresPainel" class="painel-setores"></div>
+                    </section>
+                </section>
 
-                        <h2 class="card-title">
-                            Informações de acesso
-                        </h2>
-
-                        <p>
-                            <strong>Matrícula:</strong>
-                            <span id="usuarioMatricula"></span>
-                        </p>
-
-                        <p>
-                            <strong>Nome:</strong>
-                            <span id="usuarioNome"></span>
-                        </p>
-
-                        <p>
-                            <strong>Perfil:</strong>
-                            <span id="usuarioPerfil"></span>
-                        </p>
-
-                        <p>
-                            <strong>Versão:</strong>
-                            <span id="versaoSistema"></span>
-                        </p>
-
-                    </div>
-
-                </div>
-
-            </section>
-
+                <section id="paginaAcesso" aria-labelledby="tituloAcesso" hidden>
+                    <h1 id="tituloAcesso" tabindex="-1">Informações de acesso</h1>
+                    <dl class="card painel-acesso">
+                        <div><dt>Nome</dt><dd id="usuarioNome"></dd></div>
+                        <div><dt>Matrícula</dt><dd id="usuarioMatricula"></dd></div>
+                        <div><dt>Perfil</dt><dd id="usuarioPerfil"></dd></div>
+                        <div id="linhaSetorUsuario" hidden><dt>Setor</dt><dd id="usuarioSetor"></dd></div>
+                        <div><dt>Versão</dt><dd id="versaoSistema"></dd></div>
+                    </dl>
+                </section>
+            </div>
         </main>
-
     </div>
-
 </div>
+
+<template id="modeloSetorPainel">
+    <article class="card painel-setor">
+        <h3 data-dado="nome"></h3>
+        <div class="painel-comparacao">
+            <div class="painel-medida">
+                <div><span>Planejado</span><strong data-dado="planejado"></strong><small data-parcial="planejado" hidden>Parcial</small></div>
+                <div class="painel-trilho" aria-hidden="true"><span data-barra="planejado"></span></div>
+            </div>
+            <div class="painel-medida">
+                <div><span>Produzido</span><strong data-dado="producao"></strong><small data-parcial="producao" hidden>Parcial</small></div>
+                <div class="painel-trilho" aria-hidden="true"><span data-barra="producao"></span></div>
+            </div>
+        </div>
+        <dl class="painel-medidas-secundarias">
+            <div><dt>Perdas totais</dt><dd data-dado="perdas"></dd></div>
+            <div data-linha="atraso"><dt>Atraso de produção</dt><dd data-dado="atraso"></dd></div>
+            <div data-linha="ops"><dt>OPs em atraso</dt><dd data-dado="ops"></dd></div>
+        </dl>
+        <details>
+            <summary>Detalhes por recurso</summary>
+            <p data-dado="semRecursos" hidden>Nenhum recurso cadastrado para este setor.</p>
+            <div class="table-container" data-dado="tabela">
+                <table>
+                    <caption></caption>
+                    <thead><tr>
+                        <th scope="col">Recurso</th>
+                        <th scope="col">Planejado</th>
+                        <th scope="col">Produzido</th>
+                        <th scope="col">Perdas</th>
+                        <th scope="col" data-coluna="diaria">Atraso</th>
+                        <th scope="col" data-coluna="diaria">Justificativa</th>
+                    </tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </details>
+    </article>
+</template>
 
 <!-- ================================================== -->
 <!-- ARQUIVOS JAVASCRIPT                                -->
@@ -474,6 +442,7 @@
 <script src="config.js"></script>
 <script src="api.js"></script>
 <script src="auth.js"></script>
+<script src="app.js"></script>
 
 <script>
 
@@ -564,29 +533,7 @@ function carregando(botao, ativo, texto) {
 /* ================================================== */
 
 function limparUsuario() {
-
-    const campos = [
-        "usuarioMatricula",
-        "usuarioNome",
-        "usuarioPerfil",
-        "versaoSistema",
-        "identificacaoUsuario",
-        "boasVindas"
-    ];
-
-    campos.forEach(id => {
-
-        document.getElementById(id).textContent = "";
-
-    });
-
-    const mensagemSistema = document.getElementById(
-        "mensagemSistema"
-    );
-
-    mensagemSistema.textContent = "";
-    mensagemSistema.hidden = true;
-
+    PAINEL.encerrar();
 }
 
 /* ================================================== */
@@ -658,53 +605,6 @@ document.querySelectorAll(".password-toggle").forEach(botao => {
 });
 
 /* ================================================== */
-/* CARREGAR USUÁRIO                                   */
-/* ================================================== */
-
-function carregarUsuario(sessao) {
-
-    if (!sessao || !sessao.usuario) {
-
-        throw new Error(
-            "Não foi possível identificar o usuário."
-        );
-
-    }
-
-    const usuario = sessao.usuario;
-
-    document.getElementById(
-        "usuarioMatricula"
-    ).textContent = usuario.matricula || "—";
-
-    document.getElementById(
-        "usuarioNome"
-    ).textContent = usuario.nome || "—";
-
-    document.getElementById(
-        "usuarioPerfil"
-    ).textContent = usuario.perfil || "—";
-
-    document.getElementById(
-        "versaoSistema"
-    ).textContent = CONFIG.APP_VERSION;
-
-    document.getElementById(
-        "identificacaoUsuario"
-    ).textContent = [
-        usuario.nome,
-        usuario.perfil
-    ].filter(Boolean).join(" | ");
-
-    document.getElementById(
-        "boasVindas"
-    ).textContent = usuario.nome
-        ? "Bem-vindo(a), " + usuario.nome + "."
-        : "Bem-vindo(a) ao sistema.";
-
-}
-
-/* ================================================== */
 /* ABRIR ÁREA INTERNA                                 */
 /* ================================================== */
 
@@ -731,14 +631,16 @@ async function abrirSistema() {
 
     }
 
-    carregarUsuario(sessao);
-
     formLogin.reset();
     formTroca.reset();
 
     limparMensagem();
 
     exibirTela(telaSistema);
+    PAINEL.abrir(sessao, () => {
+        mostrarLogin();
+        mostrarMensagem("Sua sessão expirou. Entre novamente.", "warning");
+    });
 
 }
 
@@ -918,6 +820,7 @@ btnCancelar.addEventListener("click", async () => {
 btnSair.addEventListener("click", async () => {
 
     btnSair.disabled = true;
+    PAINEL.encerrar();
 
     exibirCarregamento("Encerrando sessão...");
 
@@ -957,19 +860,6 @@ btnSair.addEventListener("click", async () => {
     }
 
 });
-
-/* ================================================== */
-/* MENU INICIAL                                       */
-/* ================================================== */
-
-document.getElementById("menuInicio")
-    .addEventListener("click", () => {
-
-        document.getElementById(
-            "paginaInicio"
-        ).hidden = false;
-
-    });
 
 /* ================================================== */
 /* INICIALIZAÇÃO                                      */
