@@ -96,10 +96,12 @@ const AUTH = (() => {
 
     async function trocarSenha(atual, nova, confirmacao) {
 
-        if (nova.length < 15 || nova.length > 256) {
-            throw new Error(
-                "A nova senha deve possuir entre 15 e 256 caracteres."
-            );
+        if (typeof nova !== "string" || nova.length === 0) {
+            throw new Error("Informe a nova senha.");
+        }
+
+        if (nova.length > 256 || new TextEncoder().encode(nova).length > 256) {
+            throw new Error("A nova senha deve ter até 256 bytes.");
         }
 
         if (nova !== confirmacao) {
