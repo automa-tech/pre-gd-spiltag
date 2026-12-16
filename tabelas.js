@@ -39,7 +39,9 @@ const TABELAS = (() => {
     }
 
     function ligar(tabela, atualizar) {
-        const cabecalhos = Array.from(tabela.tHead.rows[0].cells);
+        const folhas = tabela.tHead.querySelectorAll("th[data-coluna]");
+        const cabecalhos = folhas.length ? Array.from(folhas).sort((a, b) => a.dataset.coluna - b.dataset.coluna)
+            : Array.from(tabela.tHead.rows[0].cells);
         const estado = estados.get(tabela) || {coluna: -1, crescente: true};
         estados.set(tabela, estado);
         const marcar = () => cabecalhos.forEach((th, coluna) => {
@@ -68,6 +70,10 @@ const TABELAS = (() => {
             botao.type = "button";
             botao.className = "tabela-ordenar";
             botao.textContent = rotulo;
+            if (th.dataset.rotuloOrdem) {
+                botao.setAttribute("aria-label", th.dataset.rotuloOrdem);
+                botao.title = th.dataset.rotuloOrdem;
+            }
             const seta = document.createElement("span");
             seta.className = "tabela-seta";
             seta.setAttribute("aria-hidden", "true");

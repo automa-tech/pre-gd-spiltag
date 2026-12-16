@@ -57,6 +57,18 @@ const PAINEL = (() => {
         expandir.setAttribute("aria-pressed", String(ativo));
     });
 
+    const alternarMenu = porId("alternarMenu");
+    const barraLateral = porId("barraLateral");
+
+    function exibirMenu(expandido) {
+        barraLateral.hidden = !expandido;
+        alternarMenu.setAttribute("aria-expanded", String(expandido));
+        alternarMenu.setAttribute("aria-label", expandido ? "Recolher menu" : "Expandir menu");
+        alternarMenu.title = alternarMenu.getAttribute("aria-label");
+    }
+
+    alternarMenu.addEventListener("click", () => exibirMenu(barraLateral.hidden));
+
     function navegar(pagina, moverFoco = false) {
         const mudou = paginaAtual !== pagina;
         paginaAtual = pagina;
@@ -242,6 +254,7 @@ const PAINEL = (() => {
 
     function encerrar() {
         sessaoPainel = null;
+        exibirMenu(true);
         if (document.fullscreenElement === paginaInicio) document.exitFullscreen().catch(() => {});
         setorSelecionado = "";
         periodoSelecionado = "DIARIO";

@@ -124,7 +124,7 @@ const OPERACOES = (() => {
         return tabela;
     }
 
-    function lista(tabela, cabecalho, linhas, textoVazio, atualizarOrdem) {
+    function lista(tabela, cabecalho, linhas, textoVazio, atualizarOrdem, valoresOrdenacao) {
         const cab = document.createElement("thead");
         const linhaCab = cab.insertRow();
         for (const texto of cabecalho) {
@@ -133,10 +133,12 @@ const OPERACOES = (() => {
             linhaCab.append(th);
         }
         const corpo = document.createElement("tbody");
-        for (const linha of linhas) {
+        for (const [i, linha] of linhas.entries()) {
             const tr = corpo.insertRow();
-            for (const valor of linha) {
+            for (const [j, valor] of linha.entries()) {
                 const td = tr.insertCell();
+                const chave = valoresOrdenacao?.[i]?.[j];
+                if (chave !== undefined) td.dataset.ordem = JSON.stringify(chave);
                 if (valor instanceof Node) td.append(valor);
                 else td.textContent = valor ?? "";
             }
@@ -182,80 +184,249 @@ const OPERACOES = (() => {
         return catalogo.setores.filter(linha => linha[0]).map(([codigo, nome]) => [codigo, nome]);
     }
 
-    async function usuarios(ui) {
-        const sec = secao(ui.destino, "Novo usuário");
-        let editando = null;
-        const {form, acoes, aviso} = formulario(sec, "Salvar usuário", async form => {
-            const senha = q(form, "senha").value;
-            const dados = {
-                matricula: q(form, "matricula").value.trim(), nome: q(form, "nome").value.trim(),
-                perfil: q(form, "perfil").value, ativo: q(form, "ativo").value === "true"
-            };
-            if (!editando && usuariosAtuais.some(usuario => usuario.matricula === dados.matricula)) {
-                throw new Error("Essa matrícula já existe. Use Editar na lista.");
+    function normalizarBusca(texto) {
+        return String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+
+    function situacaoCadastro(ativo) {
+        return ativo === true || ativo === "SIM" ? "Ativo" : "Inativo";
+    }
+
+    function statusCompacto() {
+        const aviso = el("p");
+        aviso.setAttribute("role", "status");
+        aviso.hidden = true;
+        return aviso;
+    }
+
+    function iconeAcao(rotulo, simbolo, executar) {
+        const controle = botao(simbolo, executar);
+        controle.classList.add("cadastro-icone");
+        controle.title = rotulo;
+        controle.setAttribute("aria-label", rotulo);
+        return controle;
+    }
+
+    function listaAdministrativa(destino, config) {
+        const barra = el("div", null, "cadastro-filtros");
+        const busca = campo(barra, "busca", "Pesquisar", "search", {required:false});
+        busca.placeholder = config.placeholder;
+        const filtros = config.filtros.map(i => [i, campo(barra, "filtro" + i, config.colunas[i], "select", {required:false})]);
+        const novo = botao(config.novo, () => config.criar(novo), "primary");
+        barra.append(novo);
+
+        const grid = el("table", null, "cadastro-tabela");
+        const caixa = el("div", null, "table-container cadastro-rolagem");
+        caixa.tabIndex = 0;
+        caixa.setAttribute("aria-label", config.titulo);
+        caixa.append(grid);
+
+        const paginacao = el("div", null, "cadastro-paginacao");
+        const tamanho = campo(paginacao, "tamanho", "Registros por página", "select");
+        opcoes(tamanho, [["10","10"],["25","25"],["50","50"],["100","100"],["0","Todos"]], null);
+        const anterior = botao("Anterior", () => { pagina--; renderizar(); });
+        const seguinte = botao("Próxima", () => { pagina++; renderizar(); });
+        const contagem = el("span");
+        contagem.setAttribute("aria-live", "polite");
+        paginacao.append(contagem, anterior, seguinte);
+        destino.append(barra, caixa, paginacao);
+
+        let pagina = 0;
+        let ordem = {coluna: -1, crescente: true};
+        let registros = [];
+
+        function renderizar() {
+            const procurado = normalizarBusca(busca.value.trim());
+            const visiveis = registros.filter(({valores}) =>
+                (!procurado || normalizarBusca(valores.join(" ")).includes(procurado)) &&
+                filtros.every(([i, filtro]) => !filtro.value || valores[i] === filtro.value));
+            const ordenados = ordem.coluna < 0 ? visiveis : TABELAS.ordenar(visiveis,
+                linha => linha.valores[ordem.coluna], ordem.crescente);
+            const limite = Number(tamanho.value) || ordenados.length || 1;
+            pagina = Math.min(Math.max(pagina, 0), Math.max(0, Math.ceil(ordenados.length / limite) - 1));
+            const inicio = pagina * limite;
+            const fim = Math.min(inicio + limite, ordenados.length);
+            const linhas = ordenados.slice(inicio, fim).map(({item, valores}) => [
+                ...valores, config.acoes(item, valores)
+            ]);
+            lista(grid, [...config.colunas, "Ações"], linhas, config.vazio, estado => {
+                ordem = estado;
+                pagina = 0;
+                renderizar();
+                grid.tHead.rows[0].cells[ordem.coluna].querySelector("button").focus({preventScroll:true});
+            });
+            contagem.textContent = ordenados.length ? (inicio + 1) + "–" + fim + " de " + ordenados.length : "0 registros";
+            anterior.disabled = pagina === 0;
+            seguinte.disabled = fim === ordenados.length;
+        }
+
+        function atualizar() {
+            registros = config.listar().map(item => ({item, valores: config.valores(item)}));
+            for (const [i, controle] of filtros) {
+                const valores = [...new Set(registros.map(item => item.valores[i]).filter(Boolean))];
+                valores.sort((a, b) => a.localeCompare(b, "pt-BR"));
+                opcoes(controle, valores.map(valor => [valor, valor]), "Todos");
             }
-            if (senha) dados.senha = senha;
-            await ui.chamar("salvarUsuario", dados);
-            novo();
-            await atualizar();
+            renderizar();
+        }
+
+        busca.addEventListener("input", () => { pagina = 0; renderizar(); });
+        for (const controle of [...filtros.map(([, item]) => item), tamanho]) {
+            controle.addEventListener("change", () => { pagina = 0; renderizar(); });
+        }
+        atualizar();
+        return {atualizar, focarNovo: () => novo.focus({preventScroll:true})};
+    }
+
+    function dialogoCadastro(destino, config) {
+        const dialogo = el("dialog", null, "operacao-dialogo cadastro-dialogo");
+        const cabecalho = el("h2", config.titulo);
+        cabecalho.id = "tituloCadastroDialogo";
+        dialogo.setAttribute("aria-labelledby", cabecalho.id);
+        dialogo.append(cabecalho);
+        const {form, acoes, enviar} = formulario(dialogo, config.rotulo || "Salvar", async () => {
+            await config.salvar(ler());
+            dialogo.close();
         });
-        const matricula = campoFormulario(form, "matricula", "Matrícula", "text", {pattern:"[0-9]{1,20}", inputMode:"numeric", maxLength:20});
-        const nome = campoFormulario(form, "nome", "Nome");
-        const perfil = campoFormulario(form, "perfil", "Perfil", "select");
-        opcoes(perfil, Object.entries(perfis));
-        const ativo = situacao(form);
-        const senha = campoFormulario(form, "senha", "Senha inicial", "password", {maxLength:256, autocomplete:"new-password"});
-        const voltar = botao("Novo usuário", () => { novo(); mensagem(aviso, ""); matricula.focus(); });
-        voltar.hidden = true;
-        acoes.prepend(voltar);
-        const listaUsuarios = secao(ui.destino, "Usuários cadastrados");
-        const cab = ["Matrícula", "Nome", "Perfil", "Situação", "Ação"];
-        const grade = tabela(listaUsuarios, cab, [], "Carregando…");
-        let usuariosAtuais = [];
-        function novo() {
-            editando = null;
-            form.reset();
-            matricula.readOnly = false;
-            senha.required = true;
-            senha.disabled = false;
-            perfil.disabled = false;
-            ativo.disabled = false;
-            senha.parentElement.firstChild.textContent = "Senha inicial";
-            sec.querySelector("h2").textContent = "Novo usuário";
-            voltar.hidden = true;
-        }
-        function editar(usuario) {
-            editando = usuario;
-            const principal = usuario.matricula === "00001";
-            matricula.value = usuario.matricula;
-            matricula.readOnly = true;
-            nome.value = usuario.nome;
-            perfil.value = usuario.perfil;
-            perfil.disabled = principal;
-            ativo.value = String(usuario.ativo === true);
-            ativo.disabled = principal;
-            senha.value = "";
-            senha.required = false;
-            senha.disabled = principal;
-            senha.parentElement.firstChild.textContent = principal ? "Senha" : "Nova senha provisória (opcional)";
-            sec.querySelector("h2").textContent = "Editar usuário";
-            voltar.hidden = false;
-            mensagem(aviso, principal ? "A senha do administrador principal é alterada pelo próprio acesso." : "");
-            nome.focus();
-        }
-        async function atualizar() {
+        const ler = config.campos(form);
+        acoes.prepend(botao("Cancelar", () => { if (!enviar.disabled) dialogo.close(); }));
+        dialogo.addEventListener("cancel", evento => {
+            if (enviar.disabled) evento.preventDefault();
+        });
+        dialogo.addEventListener("close", () => {
+            dialogo.remove();
+            if (config.origem.isConnected) config.origem.focus({preventScroll:true});
+            else config.focarNovo();
+        }, {once:true});
+        destino.append(dialogo);
+        dialogo.showModal();
+        form.querySelector("input:not([readonly]):not(:disabled), select:not(:disabled)")?.focus();
+    }
+
+    function campoSenha(form, rotulo) {
+        const bloco = el("div", null, "operacao-campo");
+        const label = el("label", rotulo);
+        label.htmlFor = "senhaCadastroUsuario";
+        const senha = el("input");
+        Object.assign(senha, {id:label.htmlFor, name:"senha", type:"password", maxLength:256,
+            autocomplete:"new-password", required:true});
+        const wrapper = el("div", null, "password-field");
+        bloco.append(label, wrapper);
+        inserir(form, () => form.appendChild(bloco));
+        const alternar = el("button", null, "cadastro-senha-toggle");
+        alternar.type = "button";
+        // O ícone é fixo e não recebe conteúdo dos cadastros.
+        alternar.innerHTML = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.6"/></svg>';
+        alternar.setAttribute("aria-label", "Mostrar senha");
+        alternar.setAttribute("aria-pressed", "false");
+        alternar.addEventListener("click", () => {
+            const mostrar = senha.type === "password";
+            senha.type = mostrar ? "text" : "password";
+            alternar.setAttribute("aria-label", mostrar ? "Ocultar senha" : "Mostrar senha");
+            alternar.setAttribute("aria-pressed", String(mostrar));
+        });
+        wrapper.append(senha, alternar);
+        return senha;
+    }
+
+    async function usuarios(ui) {
+        let usuariosAtuais = await ui.chamar("listarUsuarios");
+        const card = el("section", null, "card cadastro-card");
+        const aviso = statusCompacto();
+        card.append(aviso);
+        ui.destino.append(card);
+        const dadosUsuario = usuario => ({
+            matricula:usuario.matricula, nome:usuario.nome, perfil:usuario.perfil, ativo:usuario.ativo === true
+        });
+
+        async function gravar(dados, sucesso) {
+            await ui.chamar("salvarUsuario", dados);
             try {
                 usuariosAtuais = await ui.chamar("listarUsuarios");
-                lista(grade, cab, usuariosAtuais.map(usuario => [
-                    usuario.matricula, usuario.nome, perfis[usuario.perfil] || usuario.perfil,
-                    usuario.ativo ? "Ativo" : "Inativo", botao("Editar", () => editar(usuario))
-                ]), "Nenhum usuário encontrado.");
+                grade.atualizar();
+                mensagem(aviso, sucesso, "success");
             } catch (erro) {
-                if (erro.name === "AbortError") throw erro;
-                lista(grade, cab, [], erro.message || "Não foi possível atualizar a lista.");
+                if (erro.name !== "AbortError") mensagem(aviso, sucesso + " Reabra Usuários para atualizar a lista.", "warning");
             }
         }
-        await atualizar();
+
+        function editar(usuario, origem) {
+            const principal = usuario?.matricula === "00001";
+            mensagem(aviso, "");
+            dialogoCadastro(card, {
+                titulo: usuario ? "Editar usuário" : "Novo usuário", origem, focarNovo:() => grade.focarNovo(),
+                campos(form) {
+                    const matricula = campoFormulario(form,"matricula","Matrícula","text",
+                        {pattern:"[0-9]{1,20}", inputMode:"numeric", maxLength:20, value:usuario?.matricula || "",readOnly:Boolean(usuario)});
+                    const nome = campoFormulario(form,"nome","Nome","text",{value:usuario?.nome || ""});
+                    const perfil = campoFormulario(form,"perfil","Perfil","select",{disabled:principal});
+                    opcoes(perfil,Object.entries(perfis));
+                    perfil.value = usuario?.perfil || "";
+                    const ativo = situacao(form);
+                    ativo.value = String(usuario ? usuario.ativo === true : true);
+                    ativo.disabled = principal;
+                    const senha = usuario ? null : campoSenha(form, "Senha inicial");
+                    return () => {
+                        const dados = {matricula:matricula.value.trim(), nome:nome.value, perfil:perfil.value, ativo:ativo.value === "true"};
+                        if (!usuario && usuariosAtuais.some(item => item.matricula === dados.matricula)) {
+                            throw new Error("Essa matrícula já existe. Use Editar na lista.");
+                        }
+                        if (senha) dados.senha = senha.value;
+                        return dados;
+                    };
+                },
+                salvar: dados => gravar(dados, "Usuário salvo.")
+            });
+        }
+
+        function redefinir(usuario, origem) {
+            mensagem(aviso, "");
+            dialogoCadastro(card, {
+                titulo: "Redefinir senha · " + usuario.matricula,
+                rotulo:"Redefinir senha", origem, focarNovo:() => grade.focarNovo(),
+                campos(form) {
+                    const senha = campoSenha(form, "Nova senha provisória");
+                    return () => ({...dadosUsuario(usuario), senha:senha.value});
+                },
+                salvar:dados => gravar(dados, "Senha provisória definida.")
+            });
+        }
+
+        const grade = listaAdministrativa(card, {
+            titulo:"Usuários cadastrados", placeholder:"Matrícula ou nome", novo:"+ Novo usuário",
+            colunas:["Matrícula","Nome","Perfil","Situação"], filtros:[2,3], vazio:"Nenhum usuário encontrado.",
+            listar:() => usuariosAtuais,
+            valores:usuario => [usuario.matricula, usuario.nome, perfis[usuario.perfil] || usuario.perfil,
+                situacaoCadastro(usuario.ativo)],
+            criar:origem => editar(null, origem),
+            acoes(usuario) {
+                const acoes = el("div", null, "cadastro-acoes");
+                acoes.append(iconeAcao("Editar " + usuario.matricula, "✎", evento => editar(usuario, evento.currentTarget)));
+                if (usuario.matricula !== "00001") {
+                    const rotulo = usuario.ativo ? "Inativar" : "Ativar";
+                    acoes.append(iconeAcao(rotulo + " " + usuario.matricula, "⏻", async evento => {
+                        const controle = evento.currentTarget;
+                        if (!await confirmarAcao(rotulo + " " + usuario.matricula + "?",
+                            "Confirme a alteração da situação de " + usuario.nome + ".")) return;
+                        controle.disabled = true;
+                        mensagem(aviso, "Salvando…");
+                        try {
+                            await gravar({...dadosUsuario(usuario), ativo:!usuario.ativo}, "Situação atualizada.");
+                        } catch (erro) {
+                            if (erro.name !== "AbortError") mensagem(aviso, erro.message, "error");
+                        } finally {
+                            controle.disabled = false;
+                            if (!controle.isConnected) grade.focarNovo();
+                        }
+                    }));
+                    const redefinirSenha = botao("Redefinir senha", evento => redefinir(usuario, evento.currentTarget));
+                    redefinirSenha.classList.add("cadastro-acao-texto");
+                    redefinirSenha.setAttribute("aria-label", "Redefinir senha de " + usuario.matricula);
+                    acoes.append(redefinirSenha);
+                }
+                return acoes;
+            }
+        });
     }
 
     async function cadastros(ui) {
@@ -336,62 +507,19 @@ const OPERACOES = (() => {
             return controle;
         });
 
-        function situacaoCadastro(ativo) {
-            return ativo === true || ativo === "SIM" ? "Ativo" : "Inativo";
-        }
-
-        function normalizar(texto) {
-            return String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-        }
-
         function mostrar(config) {
             const indice = secoes.indexOf(config);
             botoes.forEach((controle, i) => controle.setAttribute("aria-pressed", String(i === indice)));
             mensagem(aviso, "");
-            const barra = el("div", null, "cadastro-filtros");
-            const busca = campo(barra,"busca","Pesquisar","search",{required:false});
-            busca.placeholder = "Código ou descrição";
-            const filtros = config.filtros.map(i => [i, campo(barra, "filtro" + i, config.colunas[i], "select", {required:false})]);
-            const novo = botao("Novo cadastro", () => editar(), "primary");
-            barra.append(novo);
-            const grid = el("table", null, "cadastro-tabela");
-            const caixa = el("div", null, "table-container cadastro-rolagem");
-            caixa.tabIndex = 0;
-            caixa.setAttribute("aria-label", "Tabela de " + config.titulo);
-            caixa.append(grid);
-            const paginacao = el("div", null, "cadastro-paginacao");
-            const tamanho = campo(paginacao,"tamanho","Registros por página","select");
-            opcoes(tamanho, [["25","25"],["50","50"],["100","100"],["0","Todos"]], null);
-            const anterior = botao("Anterior", () => { pagina--; atualizar(); });
-            const seguinte = botao("Próxima", () => { pagina++; atualizar(); });
-            const contagem = el("span");
-            contagem.setAttribute("aria-live", "polite");
-            paginacao.append(contagem, anterior, seguinte);
-            area.replaceChildren(barra, caixa, paginacao);
-
-            let pagina = 0;
-            let ordem = {coluna: -1, crescente: true};
-            const linhas = () => (catalogo[config.lista] || []).filter(item => item[0])
-                .map(item => ({item, valores:config.valores(item)}));
-            function popularFiltros() {
-                const registros = linhas();
-                for (const [i, controle] of filtros) {
-                    const valores = [...new Set(registros.map(item => item.valores[i]).filter(Boolean))];
-                    valores.sort((a, b) => a.localeCompare(b, "pt-BR"));
-                    opcoes(controle, valores.map(valor => [valor, valor]), "Todos");
-                }
-            }
+            area.replaceChildren();
 
             async function gravar(dados) {
                 await ui.chamar(config.acao, dados);
                 ui.atualizarPainel();
                 try {
                     catalogo = await ui.chamar("catalogos");
-                    if (grid.isConnected) {
-                        popularFiltros();
-                        atualizar();
-                        mensagem(aviso, "Registro salvo.", "success");
-                    }
+                    grade.atualizar();
+                    mensagem(aviso, "Registro salvo.", "success");
                 } catch (erro) {
                     if (erro.name !== "AbortError") {
                         mensagem(aviso, "Registro salvo. Reabra Cadastros para atualizar a lista.", "warning");
@@ -399,57 +527,30 @@ const OPERACOES = (() => {
                 }
             }
 
-            function editar(item) {
-                const dialogo = el("dialog", null, "operacao-dialogo cadastro-dialogo");
-                const titulo = el("h2", (item ? "Editar · " : "Novo cadastro · ") + config.titulo);
-                titulo.id = "tituloCadastroDialogo";
-                dialogo.setAttribute("aria-labelledby", titulo.id);
-                dialogo.append(titulo);
-                const {form, acoes, enviar} = formulario(dialogo, "Salvar", async () => {
-                    await gravar(ler());
-                    if (dialogo.open) dialogo.close();
+            function editar(item, origem) {
+                mensagem(aviso, "");
+                dialogoCadastro(area, {
+                    titulo:(item ? "Editar · " : "Novo cadastro · ") + config.titulo,
+                    origem, focarNovo:() => grade.focarNovo(), campos:form => config.campos(form,item), salvar:gravar
                 });
-                const ler = config.campos(form, item);
-                const cancelar = botao("Cancelar", () => { if (!enviar.disabled) dialogo.close(); });
-                acoes.prepend(cancelar);
-                dialogo.addEventListener("cancel", evento => {
-                    if (enviar.disabled) evento.preventDefault();
-                });
-                dialogo.addEventListener("close", () => {
-                    dialogo.remove();
-                    novo.focus();
-                }, {once:true});
-                area.append(dialogo);
-                dialogo.showModal();
             }
 
-            function icone(acao, simbolo, executar) {
-                const controle = botao(simbolo, executar);
-                controle.classList.add("cadastro-icone");
-                controle.title = acao;
-                controle.setAttribute("aria-label", acao);
-                return controle;
-            }
-
-            function atualizar() {
-                const procurado = normalizar(busca.value.trim());
-                const registros = linhas().filter(linha =>
-                    (!procurado || normalizar(linha.valores.join(" ")).includes(procurado)) &&
-                    filtros.every(([i, filtro]) => !filtro.value || linha.valores[i] === filtro.value));
-                const ordenados = ordem.coluna < 0 ? registros : TABELAS.ordenar(registros,
-                    linha => linha.valores[ordem.coluna], ordem.crescente);
-                const limite = Number(tamanho.value) || ordenados.length || 1;
-                pagina = Math.min(Math.max(pagina, 0), Math.max(0, Math.ceil(ordenados.length / limite) - 1));
-                const inicio = pagina * limite;
-                const fim = Math.min(inicio + limite, ordenados.length);
-                const linhasVisiveis = ordenados.slice(inicio, fim).map(({item, valores}) => {
+            const grade = listaAdministrativa(area, {
+                ...config, titulo:"Tabela de " + config.titulo, placeholder:"Código ou descrição",
+                novo:"Novo cadastro", vazio:"Nenhum registro encontrado.",
+                listar:() => (catalogo[config.lista] || []).filter(item => item[0]),
+                criar:origem => editar(undefined, origem),
+                acoes(item, valores) {
                     const acoes = el("div", null, "cadastro-acoes");
-                    acoes.append(icone("Editar " + valores[0], "✎", () => editar(item)));
+                    acoes.append(iconeAcao("Editar " + valores[0], "✎", evento => editar(item, evento.currentTarget)));
                     if (config.lista === "gatilhos" || config.lista === "recursos") {
                         const ativo = valores.at(-1) === "Ativo";
                         const acao = ativo ? "Inativar" : "Ativar";
-                        acoes.append(icone(acao + " " + valores[0], "⏻", async () => {
+                        acoes.append(iconeAcao(acao + " " + valores[0], "⏻", async evento => {
+                            const controle = evento.currentTarget;
                             if (!await confirmarAcao(acao + " " + valores[0] + "?", "Confirme a alteração de situação.")) return;
+                            controle.disabled = true;
+                            mensagem(aviso, "Salvando…");
                             try {
                                 const dados = config.lista === "gatilhos"
                                     ? {id:item[0], nome:item[1], ativo:!ativo}
@@ -457,28 +558,15 @@ const OPERACOES = (() => {
                                 await gravar(dados);
                             } catch (erro) {
                                 if (erro.name !== "AbortError") mensagem(aviso, erro.message, "error");
+                            } finally {
+                                controle.disabled = false;
+                                if (!controle.isConnected) grade.focarNovo();
                             }
                         }));
                     }
-                    return [...valores, acoes];
-                });
-                lista(grid, [...config.colunas, "Ações"], linhasVisiveis, "Nenhum registro encontrado.", estado => {
-                    ordem = estado;
-                    pagina = 0;
-                    atualizar();
-                    grid.tHead.rows[0].cells[ordem.coluna].querySelector("button").focus({preventScroll:true});
-                });
-                contagem.textContent = ordenados.length ? (inicio + 1) + "–" + fim + " de " + ordenados.length : "0 registros";
-                anterior.disabled = pagina === 0;
-                seguinte.disabled = fim === ordenados.length;
-            }
-
-            busca.addEventListener("input", () => { pagina = 0; atualizar(); });
-            for (const controle of [...filtros.map(([, item]) => item), tamanho]) {
-                controle.addEventListener("change", () => { pagina = 0; atualizar(); });
-            }
-            popularFiltros();
-            atualizar();
+                    return acoes;
+                }
+            });
         }
 
         mostrar(secoes[0]);
@@ -488,6 +576,8 @@ const OPERACOES = (() => {
         const catalogo = await ui.chamar("catalogos");
         const setores = setoresOpcao(catalogo);
         const card = secao(ui.destino, "Planejado por setor");
+        card.classList.add("planejamento-card");
+        const unidades = new Intl.NumberFormat("pt-BR", {maximumFractionDigits:0});
         if (!setores.length) {
             card.append(el("p", "Nenhum setor cadastrado."));
             return;
@@ -503,9 +593,7 @@ const OPERACOES = (() => {
         abas.setAttribute("aria-label", "Setores");
         card.append(abas);
 
-        const avisoConsulta = el("p");
-        avisoConsulta.setAttribute("role", "status");
-        avisoConsulta.hidden = true;
+        const avisoConsulta = statusCompacto();
         const recarregar = botao("Recarregar dados", async () => {
             if (recorte?.rascunho.size && !await confirmarAcao("Recarregar planejamento?",
                 "Os valores ainda não salvos deste setor e período serão descartados.")) return;
@@ -562,8 +650,15 @@ const OPERACOES = (() => {
         });
         form.classList.add("planejamento-form");
         const acoes = form.lastElementChild;
+        const progresso = el("div", null, "planejamento-progresso");
         const preenchidos = el("span", null, "planejamento-contagem");
-        acoes.prepend(preenchidos);
+        preenchidos.id = "planejamentoContagem";
+        const barra = el("progress");
+        barra.setAttribute("aria-label", "Progresso do preenchimento");
+        barra.setAttribute("aria-describedby", preenchidos.id);
+        progresso.append(preenchidos, barra);
+        acoes.prepend(progresso);
+        acoes.classList.add("planejamento-barra");
         const nota = el("p", "Vazio fica pendente. Digite 0 quando não houver produção planejada.", "planejamento-nota");
         const cab = ["Máquina", "Produzido", "Planejado", "Atraso"];
         const grade = tabela(form, cab, []);
@@ -576,7 +671,8 @@ const OPERACOES = (() => {
         const totalProduzido = linhaTotal.insertCell();
         const totalPlanejado = linhaTotal.insertCell();
         const totalAtraso = linhaTotal.insertCell();
-        form.prepend(nota, grade.parentElement);
+        form.prepend(nota);
+        form.append(grade.parentElement);
         form.hidden = true;
 
         function dataInicial(reuniao) {
@@ -591,7 +687,7 @@ const OPERACOES = (() => {
         function somar(valores, parcial = false) {
             const numeros = valores.filter(Number.isFinite);
             if (!numeros.length) return "—";
-            return numero.format(numeros.reduce((a, b) => a + b, 0)) +
+            return unidades.format(numeros.reduce((a, b) => a + b, 0)) +
                 (parcial || numeros.length < valores.length ? " (parcial)" : "");
         }
 
@@ -610,7 +706,8 @@ const OPERACOES = (() => {
                 const atraso = atrasoPlanejado(item.entrada, item.producao);
                 planejados.push(quantidade);
                 atrasos.push(atraso);
-                item.atraso.textContent = atraso === null ? "—" : numero.format(atraso);
+                item.exibicao.textContent = quantidade === null ? "" : unidades.format(quantidade);
+                item.atraso.textContent = atraso === null ? "—" : unidades.format(atraso);
                 item.atraso.parentElement.dataset.ordem = JSON.stringify(atraso);
                 item.atraso.classList.toggle("text-danger", atraso < 0);
             }
@@ -618,7 +715,10 @@ const OPERACOES = (() => {
                 elementos.some(item => !item.producao?.completo));
             totalPlanejado.textContent = somar(planejados);
             totalAtraso.textContent = somar(atrasos);
-            preenchidos.textContent = planejados.filter(Number.isFinite).length + " de " + elementos.length + " preenchidos";
+            const quantidadePreenchida = planejados.filter(Number.isFinite).length;
+            preenchidos.textContent = quantidadePreenchida + " de " + elementos.length + " preenchidos";
+            barra.max = Math.max(1, elementos.length);
+            barra.value = quantidadePreenchida;
         }
 
         function mostrarRecursos(ativos, periodo) {
@@ -637,8 +737,12 @@ const OPERACOES = (() => {
                     if (document.activeElement === entrada) entrada.blur();
                 }, {passive: true});
                 const valorAtraso = atrasoPlanejado(entrada, producao);
-                const atraso = el("span", valorAtraso === null ? "—" : numero.format(valorAtraso));
-                const item = {recurso, producao, planejado, entrada, atraso};
+                const atraso = el("span", valorAtraso === null ? "—" : unidades.format(valorAtraso));
+                const exibicao = el("span", null, "planejamento-valor");
+                exibicao.setAttribute("aria-hidden", "true");
+                const campoPlanejado = el("div", null, "planejamento-entrada");
+                campoPlanejado.append(entrada, exibicao);
+                const item = {recurso, producao, planejado, entrada, atraso, exibicao};
                 elementos.push(item);
                 entrada.addEventListener("input", () => {
                     if (entrada.validity.valid) {
@@ -652,17 +756,20 @@ const OPERACOES = (() => {
                 });
                 const nome = recurso + (descricao && descricao !== recurso ? " · " + descricao : "");
                 const produzido = Number.isFinite(producao?.valor)
-                    ? numero.format(producao.valor) + (producao.completo ? "" : " (parcial)") : "—";
-                return [nome, produzido, entrada, atraso];
+                    ? unidades.format(producao.valor) + (producao.completo ? "" : " (parcial)") : "—";
+                return [nome, produzido, campoPlanejado, atraso];
             });
-            lista(grade, cab, linhas, "Nenhuma máquina ativa neste setor.");
+            lista(grade, cab, linhas, "Nenhuma máquina ativa neste setor.", null, elementos.map(item => [
+                undefined, item.producao?.valor ?? null, undefined, atrasoPlanejado(item.entrada, item.producao)
+            ]));
             grade.append(rodape);
             rodape.hidden = !linhas.length;
             atualizarTotais();
             form.hidden = false;
             const editavel = !periodo.encerrado && linhas.length > 0;
             nota.hidden = !editavel;
-            acoes.hidden = !editavel;
+            acoes.hidden = !linhas.length;
+            enviar.hidden = !editavel;
             enviar.disabled = !editavel;
             if (periodo.encerrado) mensagem(avisoConsulta, "Período encerrado. Planejamento disponível para consulta.");
         }
