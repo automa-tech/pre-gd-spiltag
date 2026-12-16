@@ -5,7 +5,7 @@ const RESULTADO = (() => {
     const porcentagem = new Intl.NumberFormat("pt-BR", {
         style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1
     });
-    const ordem = ["TESTE", "SETUP", "FINAL_LOTE", "DESCARTE_FINAL", "TOTAL", "PROCESSO"];
+    const ordem = ["TESTE", "SETUP", "FINAL_LOTE", "DESCARTE_FINAL", "PROCESSO", "TOTAL"];
     const rotulos = {
         TESTE: "Perdas de teste", SETUP: "Perdas de setup (TRF/TRC)",
         FINAL_LOTE: "Final de lote", DESCARTE_FINAL: "Descarte final de produção",
