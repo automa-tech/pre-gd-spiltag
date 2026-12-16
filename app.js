@@ -3,6 +3,8 @@ const PAINEL = (() => {
 
     const porId = id => document.getElementById(id);
     const menu = porId("menuPrincipal");
+    const paginaInicio = porId("paginaInicio");
+    const expandir = porId("expandirPainel");
     const formulario = porId("formConsultaPainel");
     const dataConsulta = porId("dataConsultaPainel");
     const consultar = porId("btnConsultaPainel");
@@ -10,14 +12,9 @@ const PAINEL = (() => {
     const resultados = porId("resultadosPainel");
     const periodos = porId("periodosPainel");
     const setores = porId("setoresPainel");
-    const modeloSetor = porId("modeloSetorPainel");
-    const numero = new Intl.NumberFormat("pt-BR", {maximumFractionDigits: 2});
-    const percentual = new Intl.NumberFormat("pt-BR", {
-        style: "percent", maximumFractionDigits: 2
-    });
-    const dataBrasileira = new Intl.DateTimeFormat("pt-BR", {
-        timeZone: "UTC", dateStyle: "short"
-    });
+    const setorPainel = porId("setorPainel");
+    let setorSelecionado = "";
+    let periodoSelecionado = "DIARIO";
     let sessaoPainel = null;
     let consultaAtual = 0;
     let relatorioAtual = null;
@@ -38,29 +35,32 @@ const PAINEL = (() => {
         return data.toISOString().slice(0, 10);
     }
 
-    function dataFormatada(iso) {
-        return dataBrasileira.format(new Date(iso + "T00:00:00Z"));
-    }
-
-    function formatarNumero(valor) {
-        return Number.isFinite(valor) ? numero.format(valor) : "Sem dados";
-    }
-
-    function formatarMedida(medida) {
-        const valor = formatarNumero(medida?.valor);
-        return Number.isFinite(medida?.valor) && !medida.completo ? valor + " (parcial)" : valor;
-    }
-
     function mostrarEstado(texto = "", tipo = "info") {
         mensagem.textContent = texto;
         mensagem.className = "message message-" + tipo;
         mensagem.hidden = !texto;
     }
 
+    expandir.hidden = !paginaInicio.requestFullscreen;
+    expandir.addEventListener("click", async () => {
+        if (!paginaInicio.requestFullscreen) return;
+        try {
+            if (document.fullscreenElement === paginaInicio) await document.exitFullscreen();
+            else await paginaInicio.requestFullscreen();
+        } catch {
+            mostrarEstado("A tela cheia está indisponível neste navegador.", "warning");
+        }
+    });
+    document.addEventListener("fullscreenchange", () => {
+        const ativo = document.fullscreenElement === paginaInicio;
+        expandir.textContent = ativo ? "Sair da tela cheia" : "Tela cheia";
+        expandir.setAttribute("aria-pressed", String(ativo));
+    });
+
     function navegar(pagina, moverFoco = false) {
         const mudou = paginaAtual !== pagina;
         paginaAtual = pagina;
-        porId("paginaInicio").hidden = pagina !== "inicio";
+        paginaInicio.hidden = pagina !== "inicio";
         porId("paginaAcesso").hidden = pagina !== "acesso";
         porId("paginaOperacao").hidden = pagina === "inicio" || pagina === "acesso";
         if (pagina === "inicio" || pagina === "acesso") {
@@ -87,114 +87,31 @@ const PAINEL = (() => {
         }
     }
 
-    function montarRecursos(cartao, recursos, diario) {
-        const tabela = cartao.querySelector("[data-dado='tabela']");
-        tabela.hidden = !recursos.length;
-        cartao.querySelector("[data-dado='semRecursos']").hidden = Boolean(recursos.length);
-        tabela.querySelector("caption").textContent = "Detalhes de " + cartao.querySelector("h3").textContent;
-        if (!diario) {
-            for (const celula of tabela.querySelectorAll("[data-coluna='diaria']")) celula.hidden = true;
-        }
-
-        const corpo = tabela.querySelector("tbody");
-        for (const recurso of recursos) {
-            const linha = corpo.insertRow();
-            const nome = document.createElement("th");
-            nome.scope = "row";
-            nome.textContent = recurso.descricao && recurso.descricao !== recurso.recurso
-                ? recurso.recurso + " · " + recurso.descricao : recurso.recurso;
-            linha.append(nome);
-
-            const medidas = [recurso.planejado, recurso.producao, recurso.perdas];
-            if (diario) medidas.push(recurso.atraso);
-            for (const medida of medidas) linha.insertCell().textContent = formatarMedida(medida);
-            if (diario) {
-                const justificativa = linha.insertCell();
-                justificativa.className = "painel-justificativa";
-                justificativa.textContent = recurso.justificativa
-                    || (recurso.atraso?.valor < 0 ? "Pendente" : "—");
-            }
-        }
-    }
-
-    function montarSetor(setor, diario) {
-        const cartao = modeloSetor.content.firstElementChild.cloneNode(true);
-        const campo = nome => cartao.querySelector('[data-dado="' + nome + '"]');
-        campo("nome").textContent = setor.nome || setor.codigo;
-        const escala = Math.max(0, setor.planejado?.valor || 0, setor.producao?.valor || 0);
-
-        for (const chave of ["planejado", "producao"]) {
-            const medida = setor[chave];
-            const disponivel = Number.isFinite(medida?.valor);
-            campo(chave).textContent = formatarNumero(medida?.valor);
-            cartao.querySelector('[data-parcial="' + chave + '"]').hidden = !disponivel || medida.completo;
-            const barra = cartao.querySelector('[data-barra="' + chave + '"]');
-            barra.style.width = disponivel && escala > 0 ? Math.max(0, medida.valor / escala * 100) + "%" : "0%";
-        }
-
-        const indicadoresPerdas = setor.indicadoresPerdas || [];
-        const textoPerda = indicador => Number.isFinite(indicador?.percentual)
-            ? percentual.format(indicador.percentual) + " · " + formatarMedida(indicador.quantidade)
-            : formatarMedida(indicador?.quantidade);
-        campo("perdas").textContent = textoPerda(indicadoresPerdas.find(indicador => indicador.categoria === "TOTAL"));
-
-        const categorias = indicadoresPerdas.filter(indicador => indicador.categoria !== "TOTAL");
-        if (categorias.length) {
-            const bloco = document.createElement("details");
-            const tituloCategorias = document.createElement("summary");
-            tituloCategorias.textContent = "Perdas por categoria";
-            const lista = document.createElement("dl");
-            lista.className = "painel-medidas-secundarias";
-            for (const indicador of categorias) {
-                const linha = document.createElement("div");
-                const titulo = document.createElement("dt");
-                const medida = document.createElement("dd");
-                titulo.textContent = indicador.rotulo || indicador.categoria;
-                medida.textContent = textoPerda(indicador);
-                linha.append(titulo, medida);
-                lista.append(linha);
-            }
-            bloco.append(tituloCategorias, lista);
-            const pendentes = [...new Set((setor.recursos || []).flatMap(recurso => recurso.codigosDePerdaPendentes || []))];
-            if (pendentes.length) {
-                const aviso = document.createElement("p");
-                aviso.className = "text-warning";
-                aviso.textContent = "Motivos de perda sem classificação — " + pendentes.join(", ");
-                bloco.append(aviso);
-            }
-            cartao.querySelector("details").before(bloco);
-        }
-
-        cartao.querySelector("[data-linha='atraso']").hidden = !diario;
-        campo("atraso").textContent = formatarMedida(setor.atraso);
-        if (setor.atraso?.valor < 0) campo("atraso").classList.add("text-danger");
-
-        const ops = setor.opsEmAtraso;
-        cartao.querySelector("[data-linha='ops']").hidden = !diario || !ops;
-        if (ops) {
-            campo("ops").textContent = Number.isFinite(ops.percentual)
-                ? formatarNumero(ops.quantidade) + " · " + percentual.format(ops.percentual)
-                : formatarNumero(ops.quantidade);
-        }
-
-        montarRecursos(cartao, setor.recursos || [], diario);
-        return cartao;
-    }
-
-    function mostrarPeriodo(periodo) {
+    function mostrarPeriodo() {
+        const dados = relatorioAtual.periodos;
+        const periodo = dados.find(item => item.tipo === periodoSelecionado) || dados[0];
+        periodoSelecionado = periodo.tipo;
         const diario = periodo.tipo === "DIARIO";
-        porId("tituloPeriodo").textContent = diario ? "Resultado diário" : "Resultado semanal";
-        porId("datasPeriodo").textContent = periodo.inicio === periodo.fim
-            ? dataFormatada(periodo.inicio)
-            : dataFormatada(periodo.inicio) + " a " + dataFormatada(periodo.fim);
-        porId("estadoPeriodo").hidden = !periodo.encerrado;
-        setores.replaceChildren(...periodo.setores.map(setor => montarSetor(setor, diario)));
-        if (!periodo.setores.length) {
-            const aviso = document.createElement("p");
-            aviso.className = "painel-vazio";
-            aviso.textContent = "Nenhum setor disponível para este período.";
-            setores.append(aviso);
+        const setor = periodo.setores.find(item => item.codigo === setorSelecionado) || periodo.setores[0];
+        setorSelecionado = setor?.codigo || "";
+        setorPainel.replaceChildren(...periodo.setores.map(item => new Option(item.nome, item.codigo)));
+        setorPainel.value = setorSelecionado;
+        porId("filtroSetorPainel").hidden = periodo.setores.length < 2;
+        for (const botao of periodos.children) {
+            botao.setAttribute("aria-pressed", String(botao.dataset.tipo === periodoSelecionado));
         }
+        const titulo = diario ? "Resultado diário" : "Resultado semanal";
+        porId("tituloPeriodo").textContent = setor ? setor.nome + " · " + titulo : titulo;
+        porId("datasPeriodo").textContent = periodo.inicio === periodo.fim
+            ? RESULTADO.data(periodo.inicio)
+            : RESULTADO.data(periodo.inicio) + " a " + RESULTADO.data(periodo.fim);
+        porId("estadoPeriodo").hidden = !periodo.encerrado;
+        if (!setor) {
+            setores.textContent = "Nenhum setor disponível para este período.";
+            return;
+        }
+        setores.replaceChildren(RESULTADO.setor(setor, diario));
+        if (setor.opsEmAtraso) setores.append(RESULTADO.ops(setor.opsEmAtraso));
     }
 
     function mostrarRelatorio(relatorio) {
@@ -203,31 +120,33 @@ const PAINEL = (() => {
             mostrarEstado("Nenhum período disponível para esta reunião.");
             return;
         }
-
+        relatorioAtual = relatorio;
         periodos.hidden = dados.length < 2;
         periodos.replaceChildren();
         if (!periodos.hidden) {
-            for (const [indice, periodo] of dados.entries()) {
+            for (const periodo of dados) {
                 const botao = document.createElement("button");
                 botao.type = "button";
                 botao.className = "btn btn-secondary";
+                botao.dataset.tipo = periodo.tipo;
                 botao.textContent = periodo.tipo === "DIARIO" ? "Diário" : "Semanal";
-                botao.setAttribute("aria-pressed", String(indice === 0));
                 botao.addEventListener("click", () => {
-                    for (const opcao of periodos.children) {
-                        opcao.setAttribute("aria-pressed", String(opcao === botao));
-                    }
-                    mostrarPeriodo(periodo);
+                    periodoSelecionado = periodo.tipo;
+                    mostrarPeriodo();
                 });
                 periodos.append(botao);
             }
         }
-        mostrarPeriodo(dados[0]);
-        relatorioAtual = relatorio;
+        mostrarPeriodo();
         botaoApresentar.hidden = !sessaoPainel.podeApresentar;
         resultados.hidden = false;
         mostrarEstado();
     }
+
+    setorPainel.addEventListener("change", () => {
+        setorSelecionado = setorPainel.value;
+        mostrarPeriodo();
+    });
 
     function limparResultados() {
         relatorioAtual = null;
@@ -323,6 +242,10 @@ const PAINEL = (() => {
 
     function encerrar() {
         sessaoPainel = null;
+        if (document.fullscreenElement === paginaInicio) document.exitFullscreen().catch(() => {});
+        setorSelecionado = "";
+        periodoSelecionado = "DIARIO";
+        setorPainel.replaceChildren();
         consultaAtual++;
         paginaAtual = "";
         pendenteAtualizacao = false;
@@ -348,7 +271,7 @@ const PAINEL = (() => {
     });
 
     botaoApresentar.addEventListener("click", () => {
-        if (relatorioAtual && sessaoPainel?.podeApresentar) APRESENTACAO.abrir(relatorioAtual);
+        if (relatorioAtual && sessaoPainel?.podeApresentar) APRESENTACAO.abrir(relatorioAtual, setorSelecionado, periodoSelecionado);
     });
 
     formulario.addEventListener("submit", evento => {

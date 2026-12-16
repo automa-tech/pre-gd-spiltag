@@ -375,6 +375,11 @@
                     <section id="resultadosPainel" aria-labelledby="tituloPeriodo" hidden>
                         <div class="painel-comandos">
                             <div id="periodosPainel" class="painel-periodos" role="group" aria-label="Períodos da reunião" hidden></div>
+                            <div id="filtroSetorPainel" class="painel-filtro-setor">
+                                <label for="setorPainel">Setor</label>
+                                <select id="setorPainel"></select>
+                            </div>
+                            <button id="expandirPainel" type="button" class="btn btn-secondary">Tela cheia</button>
                             <button id="abrirApresentacao" type="button" class="btn btn-primary" hidden>Apresentar reunião</button>
                         </div>
                         <div class="painel-periodo-cabecalho">
@@ -437,45 +442,6 @@
     </footer>
 </dialog>
 
-<template id="modeloSetorPainel">
-    <article class="card painel-setor">
-        <h3 data-dado="nome"></h3>
-        <div class="painel-comparacao">
-            <div class="painel-medida">
-                <div><span>Planejado</span><strong data-dado="planejado"></strong><small data-parcial="planejado" hidden>Parcial</small></div>
-                <div class="painel-trilho" aria-hidden="true"><span data-barra="planejado"></span></div>
-            </div>
-            <div class="painel-medida">
-                <div><span>Produzido</span><strong data-dado="producao"></strong><small data-parcial="producao" hidden>Parcial</small></div>
-                <div class="painel-trilho" aria-hidden="true"><span data-barra="producao"></span></div>
-            </div>
-        </div>
-        <dl class="painel-medidas-secundarias">
-            <div><dt>Perdas totais</dt><dd data-dado="perdas"></dd></div>
-            <div data-linha="atraso"><dt>Atraso de produção</dt><dd data-dado="atraso"></dd></div>
-            <div data-linha="ops"><dt>OPs em atraso</dt><dd data-dado="ops"></dd></div>
-        </dl>
-        <details>
-            <summary>Detalhes por recurso</summary>
-            <p data-dado="semRecursos" hidden>Nenhum recurso cadastrado para este setor.</p>
-            <div class="table-container" data-dado="tabela">
-                <table>
-                    <caption></caption>
-                    <thead><tr>
-                        <th scope="col">Recurso</th>
-                        <th scope="col">Planejado</th>
-                        <th scope="col">Produzido</th>
-                        <th scope="col">Perdas</th>
-                        <th scope="col" data-coluna="diaria">Atraso</th>
-                        <th scope="col" data-coluna="diaria">Justificativa</th>
-                    </tr></thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-        </details>
-    </article>
-</template>
-
 <!-- ================================================== -->
 <!-- ARQUIVOS JAVASCRIPT                                -->
 <!-- ================================================== -->
@@ -484,6 +450,8 @@
 <script src="api.js"></script>
 <script src="auth.js"></script>
 <script src="mes.js"></script>
+<script src="tabelas.js"></script>
+<script src="resultado.js"></script>
 <script src="operacoes.js"></script>
 <script src="apresentacao.js"></script>
 <script src="app.js"></script>

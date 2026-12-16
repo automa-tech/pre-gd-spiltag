@@ -124,7 +124,7 @@ const OPERACOES = (() => {
         return tabela;
     }
 
-    function lista(tabela, cabecalho, linhas, textoVazio) {
+    function lista(tabela, cabecalho, linhas, textoVazio, atualizarOrdem) {
         const cab = document.createElement("thead");
         const linhaCab = cab.insertRow();
         for (const texto of cabecalho) {
@@ -147,6 +147,7 @@ const OPERACOES = (() => {
             celula.textContent = textoVazio;
         }
         tabela.replaceChildren(cab, corpo);
+        TABELAS.ligar(tabela, atualizarOrdem);
     }
 
     function dataValida(iso, dias = [1, 2, 3, 4, 5], erro = "Selecione uma data de segunda a sexta-feira.") {
@@ -257,105 +258,230 @@ const OPERACOES = (() => {
         await atualizar();
     }
 
-    function editarCadastro(ui, destino, config) {
-        const card = secao(destino, config.titulo);
-        const {form, aviso} = formulario(card, "Salvar", async form => {
-            const dados = config.campos(form);
-            await ui.chamar(config.acao, dados);
-            ui.atualizarPainel();
-            const atualizado = await ui.chamar("catalogos").catch(erro => {
-                if (erro.name === "AbortError") throw erro;
-                return null;
-            });
-            if (!atualizado) return "Registro salvo. Reabra Cadastros para atualizar a lista.";
-            preencher(atualizado);
-        });
-        config.montar(form);
-        const grid = tabela(card, config.cabecalho, []);
-        function preencher(catalogo) {
-            lista(grid, config.cabecalho, catalogo[config.lista].filter(linha => linha[0]).map(linha => [
-                ...config.resumo(linha), botao("Editar", () => {
-                    config.editar(form, linha);
-                    mensagem(aviso, "");
-                    form.querySelector("input, select").focus();
-                })
-            ]), "Nenhum registro cadastrado.");
-        }
-        preencher(config.catalogo);
-    }
-
     async function cadastros(ui) {
-        const catalogo = await ui.chamar("catalogos");
-        const setores = setoresOpcao(catalogo);
-        const indicadores = catalogo.rotulosPerdas || {};
-        editarCadastro(ui, ui.destino, {
-            titulo: "Recursos", catalogo, lista:"recursos", acao:"salvarRecurso",
-            cabecalho:["Código MES", "Descrição", "Setor", "Situação", "Ação"],
-            montar(form) {
-                campoFormulario(form, "codigo", "Código MES");
-                campoFormulario(form, "descricao", "Descrição");
-                opcoes(campoFormulario(form, "setor", "Setor", "select"), setores);
-                situacao(form);
-            },
-            campos(form) { return {codigo: q(form,"codigo").value, descricao:q(form,"descricao").value,
-                setor:q(form,"setor").value, ativo:q(form,"ativo").value === "true"}; },
-            resumo: ([codigo, descricao, setor, ativo]) => [codigo, descricao, perfis[setor] || setor,
-                ativo === true || ativo === "SIM" ? "Ativo" : "Inativo"],
-            editar(form, [codigo, descricao, setor, ativo]) {
-                q(form,"codigo").value = codigo;
-                q(form,"descricao").value = descricao;
-                q(form,"setor").value = setor;
-                q(form,"ativo").value = String(ativo === true || ativo === "SIM");
-            }
+        let catalogo = await ui.chamar("catalogos");
+        const secoes = [
+            {lista: "recursos", titulo: "Recursos", acao: "salvarRecurso",
+                colunas: ["Código MES", "Descrição", "Setor", "Situação"],
+                filtros: [2, 3],
+                valores: ([codigo, descricao, setor, ativo]) => [codigo, descricao, perfis[setor] || setor, situacaoCadastro(ativo)],
+                campos(form, [codigo, descricao, setor, ativo] = []) {
+                    campoFormulario(form,"codigo","Código MES","text",{value:codigo ?? "",readOnly:codigo != null});
+                    campoFormulario(form,"descricao","Descrição","text",{value:descricao || ""});
+                    const controle = campoFormulario(form,"setor","Setor","select",{disabled:codigo != null});
+                    opcoes(controle,setoresOpcao(catalogo));
+                    controle.value = setor || "";
+                    situacao(form).value = String(ativo === undefined || situacaoCadastro(ativo) === "Ativo");
+                    return () => ({codigo:q(form,"codigo").value, descricao:q(form,"descricao").value,
+                        setor:controle.value, ativo:q(form,"ativo").value === "true"});
+                }},
+            {lista: "classificacoes", titulo: "Classificação de perdas", acao: "salvarClassificacaoPerda",
+                colunas: ["Código do motivo", "Descrição", "Categoria"], filtros: [2],
+                valores: ([codigo, descricao, categoria]) => [codigo, descricao,
+                    catalogo.rotulosPerdas[categoria] || categoria || "Pendente"],
+                campos(form, [codigo, descricao, categoria] = []) {
+                    campoFormulario(form,"codigo","Código do motivo","text",{value:codigo ?? "",readOnly:codigo != null});
+                    campoFormulario(form,"descricao","Descrição do motivo","text",{value:descricao || ""});
+                    const controle = campoFormulario(form,"categoria","Categoria","select");
+                    opcoes(controle,Object.entries(catalogo.rotulosPerdas).filter(([id]) => id !== "TOTAL"));
+                    controle.value = categoria || "";
+                    return () => ({codigo:q(form,"codigo").value, descricao:q(form,"descricao").value, categoria:controle.value});
+                }},
+            {lista: "metas", titulo: "Metas", acao: "salvarMetaIndicador",
+                colunas: ["Setor", "Indicador", "Vigência", "Meta"], filtros: [0, 1],
+                valores: ([setor, indicador, vigencia, meta]) => [perfis[setor] || setor,
+                    catalogo.rotulosPerdas[indicador] || indicador,
+                    textoData(vigencia), Number.isFinite(meta) ? numero.format(meta * 100) + "%" : "—"],
+                campos(form, [setor, indicador, vigencia, meta] = []) {
+                    const sec = campoFormulario(form,"setor","Setor","select",{disabled:setor != null});
+                    opcoes(sec,setoresOpcao(catalogo));
+                    sec.value = setor || "";
+                    const ind = campoFormulario(form,"indicador","Indicador","select",{disabled:setor != null});
+                    function atualizarIndicadores() {
+                        const permitidos = sec.value ? ["TOTAL", ...(catalogo.categoriasPerdasPorSetor[sec.value] || [])] : [];
+                        opcoes(ind,permitidos.map(codigo => [codigo, catalogo.rotulosPerdas[codigo]]));
+                    }
+                    atualizarIndicadores();
+                    ind.value = indicador || "";
+                    sec.addEventListener("change", atualizarIndicadores);
+                    const inicio = campoFormulario(form,"vigencia","Vigente desde","date",
+                        {value:String(vigencia || "").slice(0,10),readOnly:setor != null});
+                    const valor = campoFormulario(form,"meta","Meta (%)","number",
+                        {min:0,max:100,step:"any",value:Number.isFinite(meta) ? Math.round(meta * 1e8) / 1e6 : ""});
+                    return () => ({setor:sec.value, indicador:ind.value,
+                        vigenteDesde:inicio.value, percentual:valor.valueAsNumber / 100});
+                }},
+            {lista: "gatilhos", titulo: "Gatilhos", acao: "salvarGatilho",
+                colunas: ["Gatilho", "Situação"], filtros: [1],
+                valores: ([, nome, ativo]) => [nome, situacaoCadastro(ativo)],
+                campos(form, [id, nome, ativo] = []) {
+                    const campo = campoFormulario(form,"nome","Nome do gatilho","text",{value:nome || "",maxLength:120});
+                    situacao(form).value = String(ativo !== false);
+                    return () => ({id, nome:campo.value, ativo:q(form,"ativo").value === "true"});
+                }}
+        ];
+        const card = el("section", null, "card cadastro-card");
+        const abas = el("div", null, "painel-periodos cadastro-abas");
+        abas.setAttribute("role", "group");
+        abas.setAttribute("aria-label", "Tipos de cadastro");
+        const area = el("div");
+        const aviso = el("p");
+        aviso.setAttribute("role", "status");
+        aviso.hidden = true;
+        card.append(abas, aviso, area);
+        ui.destino.append(card);
+        const botoes = secoes.map(config => {
+            const controle = botao(config.titulo, () => mostrar(config));
+            abas.append(controle);
+            return controle;
         });
 
-        editarCadastro(ui, ui.destino, {
-            titulo:"Classificação de perdas", catalogo, lista:"classificacoes", acao:"salvarClassificacaoPerda",
-            cabecalho:["Código do motivo", "Descrição", "Categoria", "Ação"],
-            montar(form) {
-                campoFormulario(form,"codigo","Código do motivo");
-                campoFormulario(form,"descricao","Descrição do motivo");
-                opcoes(campoFormulario(form,"categoria","Categoria","select"),
-                    Object.entries(indicadores).filter(([codigo]) => codigo !== "TOTAL"));
-            },
-            campos(form) { return {codigo:q(form,"codigo").value, descricao:q(form,"descricao").value,
-                categoria:q(form,"categoria").value}; },
-            resumo: ([codigo, descricao, categoria]) => [codigo, descricao, indicadores[categoria] || categoria || "Pendente"],
-            editar(form, [codigo, descricao, categoria]) {
-                q(form,"codigo").value = codigo;
-                q(form,"descricao").value = descricao;
-                q(form,"categoria").value = categoria;
-            }
-        });
-
-        function indicadoresDoSetor(form) {
-            const permitidos = ["TOTAL", ...(catalogo.categoriasPerdasPorSetor?.[q(form,"setor").value] || [])];
-            opcoes(q(form,"indicador"), permitidos.map(codigo => [codigo, indicadores[codigo]]));
+        function situacaoCadastro(ativo) {
+            return ativo === true || ativo === "SIM" ? "Ativo" : "Inativo";
         }
-        editarCadastro(ui, ui.destino, {
-            titulo:"Metas dos indicadores", catalogo, lista:"metas", acao:"salvarMetaIndicador",
-            cabecalho:["Setor", "Indicador", "Vigência", "Meta", "Ação"],
-            montar(form) {
-                const setor = campoFormulario(form,"setor","Setor","select");
-                opcoes(setor, setores);
-                campoFormulario(form,"indicador","Indicador","select");
-                campoFormulario(form,"vigencia","Vigente desde","date");
-                campoFormulario(form,"meta","Meta (%)","number",{min:0,max:100,step:"any"});
-                indicadoresDoSetor(form);
-                setor.addEventListener("change", () => indicadoresDoSetor(form));
-            },
-            campos(form) { return {setor:q(form,"setor").value, indicador:q(form,"indicador").value,
-                vigenteDesde:q(form,"vigencia").value, percentual:q(form,"meta").valueAsNumber / 100}; },
-            resumo: ([setor, indicador, vigencia, meta]) => [perfis[setor] || setor, indicadores[indicador] || indicador,
-                textoData(vigencia), numero.format(Number(meta) * 100) + "%"],
-            editar(form, [setor, indicador, vigencia, meta]) {
-                q(form,"setor").value = setor;
-                indicadoresDoSetor(form);
-                q(form,"indicador").value = indicador;
-                q(form,"vigencia").value = String(vigencia).slice(0,10);
-                q(form,"meta").value = Math.round(Number(meta) * 1e8) / 1e6;
+
+        function normalizar(texto) {
+            return String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        }
+
+        function mostrar(config) {
+            const indice = secoes.indexOf(config);
+            botoes.forEach((controle, i) => controle.setAttribute("aria-pressed", String(i === indice)));
+            mensagem(aviso, "");
+            const barra = el("div", null, "cadastro-filtros");
+            const busca = campo(barra,"busca","Pesquisar","search",{required:false});
+            busca.placeholder = "Código ou descrição";
+            const filtros = config.filtros.map(i => [i, campo(barra, "filtro" + i, config.colunas[i], "select", {required:false})]);
+            const novo = botao("Novo cadastro", () => editar(), "primary");
+            barra.append(novo);
+            const grid = el("table", null, "cadastro-tabela");
+            const caixa = el("div", null, "table-container cadastro-rolagem");
+            caixa.tabIndex = 0;
+            caixa.setAttribute("aria-label", "Tabela de " + config.titulo);
+            caixa.append(grid);
+            const paginacao = el("div", null, "cadastro-paginacao");
+            const tamanho = campo(paginacao,"tamanho","Registros por página","select");
+            opcoes(tamanho, [["25","25"],["50","50"],["100","100"],["0","Todos"]], null);
+            const anterior = botao("Anterior", () => { pagina--; atualizar(); });
+            const seguinte = botao("Próxima", () => { pagina++; atualizar(); });
+            const contagem = el("span");
+            contagem.setAttribute("aria-live", "polite");
+            paginacao.append(contagem, anterior, seguinte);
+            area.replaceChildren(barra, caixa, paginacao);
+
+            let pagina = 0;
+            let ordem = {coluna: -1, crescente: true};
+            const linhas = () => (catalogo[config.lista] || []).filter(item => item[0])
+                .map(item => ({item, valores:config.valores(item)}));
+            function popularFiltros() {
+                const registros = linhas();
+                for (const [i, controle] of filtros) {
+                    const valores = [...new Set(registros.map(item => item.valores[i]).filter(Boolean))];
+                    valores.sort((a, b) => a.localeCompare(b, "pt-BR"));
+                    opcoes(controle, valores.map(valor => [valor, valor]), "Todos");
+                }
             }
-        });
+
+            async function gravar(dados) {
+                await ui.chamar(config.acao, dados);
+                ui.atualizarPainel();
+                try {
+                    catalogo = await ui.chamar("catalogos");
+                    if (grid.isConnected) {
+                        popularFiltros();
+                        atualizar();
+                        mensagem(aviso, "Registro salvo.", "success");
+                    }
+                } catch (erro) {
+                    if (erro.name !== "AbortError") {
+                        mensagem(aviso, "Registro salvo. Reabra Cadastros para atualizar a lista.", "warning");
+                    }
+                }
+            }
+
+            function editar(item) {
+                const dialogo = el("dialog", null, "operacao-dialogo cadastro-dialogo");
+                const titulo = el("h2", (item ? "Editar · " : "Novo cadastro · ") + config.titulo);
+                titulo.id = "tituloCadastroDialogo";
+                dialogo.setAttribute("aria-labelledby", titulo.id);
+                dialogo.append(titulo);
+                const {form, acoes, enviar} = formulario(dialogo, "Salvar", async () => {
+                    await gravar(ler());
+                    if (dialogo.open) dialogo.close();
+                });
+                const ler = config.campos(form, item);
+                const cancelar = botao("Cancelar", () => { if (!enviar.disabled) dialogo.close(); });
+                acoes.prepend(cancelar);
+                dialogo.addEventListener("cancel", evento => {
+                    if (enviar.disabled) evento.preventDefault();
+                });
+                dialogo.addEventListener("close", () => {
+                    dialogo.remove();
+                    novo.focus();
+                }, {once:true});
+                area.append(dialogo);
+                dialogo.showModal();
+            }
+
+            function icone(acao, simbolo, executar) {
+                const controle = botao(simbolo, executar);
+                controle.classList.add("cadastro-icone");
+                controle.title = acao;
+                controle.setAttribute("aria-label", acao);
+                return controle;
+            }
+
+            function atualizar() {
+                const procurado = normalizar(busca.value.trim());
+                const registros = linhas().filter(linha =>
+                    (!procurado || normalizar(linha.valores.join(" ")).includes(procurado)) &&
+                    filtros.every(([i, filtro]) => !filtro.value || linha.valores[i] === filtro.value));
+                const ordenados = ordem.coluna < 0 ? registros : TABELAS.ordenar(registros,
+                    linha => linha.valores[ordem.coluna], ordem.crescente);
+                const limite = Number(tamanho.value) || ordenados.length || 1;
+                pagina = Math.min(Math.max(pagina, 0), Math.max(0, Math.ceil(ordenados.length / limite) - 1));
+                const inicio = pagina * limite;
+                const fim = Math.min(inicio + limite, ordenados.length);
+                const linhasVisiveis = ordenados.slice(inicio, fim).map(({item, valores}) => {
+                    const acoes = el("div", null, "cadastro-acoes");
+                    acoes.append(icone("Editar " + valores[0], "✎", () => editar(item)));
+                    if (config.lista === "gatilhos" || config.lista === "recursos") {
+                        const ativo = valores.at(-1) === "Ativo";
+                        const acao = ativo ? "Inativar" : "Ativar";
+                        acoes.append(icone(acao + " " + valores[0], "⏻", async () => {
+                            if (!await confirmarAcao(acao + " " + valores[0] + "?", "Confirme a alteração de situação.")) return;
+                            try {
+                                const dados = config.lista === "gatilhos"
+                                    ? {id:item[0], nome:item[1], ativo:!ativo}
+                                    : {codigo:item[0], descricao:item[1], setor:item[2], ativo:!ativo};
+                                await gravar(dados);
+                            } catch (erro) {
+                                if (erro.name !== "AbortError") mensagem(aviso, erro.message, "error");
+                            }
+                        }));
+                    }
+                    return [...valores, acoes];
+                });
+                lista(grid, [...config.colunas, "Ações"], linhasVisiveis, "Nenhum registro encontrado.", estado => {
+                    ordem = estado;
+                    pagina = 0;
+                    atualizar();
+                    grid.tHead.rows[0].cells[ordem.coluna].querySelector("button").focus({preventScroll:true});
+                });
+                contagem.textContent = ordenados.length ? (inicio + 1) + "–" + fim + " de " + ordenados.length : "0 registros";
+                anterior.disabled = pagina === 0;
+                seguinte.disabled = fim === ordenados.length;
+            }
+
+            busca.addEventListener("input", () => { pagina = 0; atualizar(); });
+            for (const controle of [...filtros.map(([, item]) => item), tamanho]) {
+                controle.addEventListener("change", () => { pagina = 0; atualizar(); });
+            }
+            popularFiltros();
+            atualizar();
+        }
+
+        mostrar(secoes[0]);
     }
 
     async function planejamento(ui) {
@@ -469,17 +595,23 @@ const OPERACOES = (() => {
                 (parcial || numeros.length < valores.length ? " (parcial)" : "");
         }
 
+        function atrasoPlanejado(entrada, producao) {
+            return Number.isFinite(entrada.valueAsNumber) && entrada.validity.valid &&
+                producao?.completo && Number.isFinite(producao.valor)
+                ? Math.min(0, producao.valor - entrada.valueAsNumber) : null;
+        }
+
         function atualizarTotais() {
             const planejados = [];
             const atrasos = [];
             for (const item of elementos) {
                 const quantidade = Number.isFinite(item.entrada.valueAsNumber) && item.entrada.validity.valid
                     ? item.entrada.valueAsNumber : null;
-                const atraso = quantidade !== null && item.producao?.completo && Number.isFinite(item.producao.valor)
-                    ? Math.min(0, item.producao.valor - quantidade) : null;
+                const atraso = atrasoPlanejado(item.entrada, item.producao);
                 planejados.push(quantidade);
                 atrasos.push(atraso);
                 item.atraso.textContent = atraso === null ? "—" : numero.format(atraso);
+                item.atraso.parentElement.dataset.ordem = JSON.stringify(atraso);
                 item.atraso.classList.toggle("text-danger", atraso < 0);
             }
             totalProduzido.textContent = somar(elementos.map(item => item.producao?.valor),
@@ -501,7 +633,11 @@ const OPERACOES = (() => {
                 Object.assign(entrada, {type: "number", inputMode: "decimal", min: "0", step: "any",
                     value: (rascunho ? rascunho.quantidade : planejado) ?? "", readOnly: periodo.encerrado});
                 entrada.setAttribute("aria-label", "Planejado de " + recurso);
-                const atraso = el("span");
+                entrada.addEventListener("wheel", () => {
+                    if (document.activeElement === entrada) entrada.blur();
+                }, {passive: true});
+                const valorAtraso = atrasoPlanejado(entrada, producao);
+                const atraso = el("span", valorAtraso === null ? "—" : numero.format(valorAtraso));
                 const item = {recurso, producao, planejado, entrada, atraso};
                 elementos.push(item);
                 entrada.addEventListener("input", () => {
@@ -825,10 +961,20 @@ const OPERACOES = (() => {
             edicao.querySelector("#edicaoOp")?.remove();
             const sec = secao(edicao,"Gatilho da OP " + op.NUMERO_OP);
             sec.id = "edicaoOp";
-            const {form} = formulario(sec,"Salvar gatilho",async form => {
-                await salvarAtualizar("salvarGatilhoOp",{...chave(),numero:op.NUMERO_OP,gatilho:q(form,"gatilho").value});
+            const {form, enviar} = formulario(sec,"Salvar gatilho",async form => {
+                await salvarAtualizar("salvarGatilhoOp",{...chave(),numero:op.NUMERO_OP,gatilhoId:q(form,"gatilho").value});
             });
-            campoFormulario(form,"gatilho","Motivo do atraso da OP","textarea",{value:op.GATILHO || ""}).focus();
+            const seletor = campoFormulario(form,"gatilho","Gatilho","select");
+            const ativos = (catalogo.gatilhos || []).filter(([id, , ativo]) => id && ativo === true)
+                .sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+            opcoes(seletor, ativos.map(([id, nome]) => [id, nome]));
+            seletor.value = ativos.find(([, nome]) => nome === op.GATILHO)?.[0] || "";
+            if (op.GATILHO && !seletor.value) sec.insertBefore(el("p", "Gatilho registrado — " + op.GATILHO), form);
+            if (!ativos.length) {
+                enviar.disabled = true;
+                sec.insertBefore(el("p", "Nenhum gatilho ativo. Solicite o cadastro ao perfil MACRO."), form);
+            }
+            seletor.focus();
         }
         async function consultar() {
             const recorte = chave();
@@ -926,6 +1072,13 @@ const OPERACOES = (() => {
             baixar(await ui.chamar("exportarPptx",{dataReuniao}),".pptx");
         },"PowerPoint enviado para download.");
         campoFormulario(formPpt,"data","Data da reunião","date",{value:ui.dataReuniao()});
+
+        const relatorio = secao(ui.destino,"Relatório da reunião em Excel");
+        const {form: formRelatorio} = formulario(relatorio,"Baixar relatório",async form => {
+            const dataReuniao = dataValida(q(form,"data").value);
+            baixar(await ui.chamar("exportarXlsxReuniao",{dataReuniao}),".xlsx");
+        },"Excel enviado para download.");
+        campoFormulario(formRelatorio,"data","Data da reunião","date",{value:ui.dataReuniao()});
 
         const xlsx = secao(ui.destino,"Backup em Excel");
         const {form: formXlsx} = formulario(xlsx,"Baixar Excel",async form => {
